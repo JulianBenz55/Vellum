@@ -20,7 +20,7 @@ package com.aryan.reader.webimport
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.LaunchedEffect
@@ -166,7 +166,7 @@ internal fun NovelAddressPage(
                             trailingIcon = {
                                 if (input.isEmpty()) {
                                     IconButton(onClick = { paste() }) {
-                                        Icon(Icons.Default.ContentPaste, stringResource(R.string.web_sources_paste))
+                                        Icon(Icons.Default.ContentCopy, stringResource(R.string.web_sources_paste))
                                     }
                                 } else {
                                     IconButton(onClick = { onInputChange("") }) {
