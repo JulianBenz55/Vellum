@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="novel_save_series">Serie speichern</string>
+    <string name="novel_saved_series">Gespeicherte Serien (%1$d)</string>
+</resources>

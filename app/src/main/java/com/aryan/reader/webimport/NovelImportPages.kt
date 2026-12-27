@@ -17,6 +17,21 @@
  */
 package com.aryan.reader.webimport
 
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import com.aryan.reader.designsystem.VellumEntrance
+import com.aryan.reader.designsystem.VellumFloatingOrb
+import com.aryan.reader.designsystem.VellumFullscreenPage
+import com.aryan.reader.designsystem.VellumShapes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
@@ -75,7 +90,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.aryan.reader.R
 
-/** Startseite im Browser-Stil: Adresszeile oben, Hinweis und Status darunter. */
+/** Startseite im Stil von "Aus Webbrowser": Adresse einfügen, abrufen oder als Serie speichern. */
 @Composable
 internal fun NovelAddressPage(
     input: String,
@@ -86,68 +101,139 @@ internal fun NovelAddressPage(
     onBrowser: () -> Unit,
     onClose: () -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
-        Surface(color = colors.surfaceContainer) {
-            Column {
-                Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onClose) { Icon(Icons.Default.Close, stringResource(R.string.web_import_close)) }
-                    TextField(
-                        value = input,
-                        onValueChange = onInputChange,
-                        enabled = !busy,
-                        singleLine = true,
-                        shape = CircleShape,
-                        placeholder = { Text(stringResource(R.string.web_import_url_label)) },
-                        leadingIcon = {
-                            Icon(if (input.startsWith("https://")) Icons.Default.Lock else Icons.Default.Search, null, Modifier.size(20.dp))
-                        },
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = colors.surfaceContainerHighest,
-                            unfocusedContainerColor = colors.surfaceContainerHighest,
-                            disabledContainerColor = colors.surfaceContainerHighest,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent,
-                            disabledIndicatorColor = Color.Transparent,
-                        ),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                        keyboardActions = KeyboardActions(onGo = { onFetch() }),
-                        modifier = Modifier.weight(1f),
-                    )
-                    FilledIconButton(onClick = onFetch, enabled = !busy && input.isNotBlank(), modifier = Modifier.padding(start = 8.dp)) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, stringResource(R.string.novel_fetch))
+    val context = LocalContext.current
+    val series = remember {
+        mutableStateListOf<WebSource>().apply { addAll(WebSourcesStore.load(context, WebSourcesStore.NOVELS)) }
+    }
+    // Ein Tipp auf eine Serie setzt die Adresse; abgerufen wird, sobald sie angekommen ist.
+    var pending by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(input, pending) {
+        if (pending != null && pending == input) {
+            pending = null
+            onFetch()
+        }
+    }
+    fun persist() = WebSourcesStore.save(context, series.toList(), WebSourcesStore.NOVELS)
+    fun paste() {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val text = clipboard.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
+        if (!text.isNullOrBlank()) onInputChange(text.trim())
+    }
+    fun open(source: WebSource) {
+        val index = series.indexOfFirst { it.url == source.url }
+        if (index >= 0) series[index] = source.copy(lastOpened = System.currentTimeMillis())
+        persist()
+        onInputChange(source.url)
+        pending = source.url
+    }
+    var renaming by remember { mutableStateOf<WebSource?>(null) }
+    renaming?.let { source ->
+        RenameSourceDialog(source, onDismiss = { renaming = null }) { name ->
+            val index = series.indexOfFirst { it.url == source.url }
+            if (index >= 0) series[index] = source.copy(name = name)
+            persist()
+            renaming = null
+        }
+    }
+
+    VellumFullscreenPage(title = stringResource(R.string.add_from_novel), onDismiss = onClose, inDialog = false) {
+        item(key = "address") {
+            VellumEntrance(0) {
+                Surface(
+                    shape = VellumShapes.ExtraLarge,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        Modifier.animateContentSize(spring()).padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        VellumFloatingOrb(Icons.Default.Download)
+                        Text(
+                            stringResource(R.string.web_import_hint_novel),
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center,
+                        )
+                        OutlinedTextField(
+                            value = input,
+                            onValueChange = onInputChange,
+                            enabled = !busy,
+                            label = { Text(stringResource(R.string.web_import_url_label)) },
+                            singleLine = true,
+                            shape = VellumShapes.Large,
+                            trailingIcon = {
+                                if (input.isEmpty()) {
+                                    IconButton(onClick = { paste() }) {
+                                        Icon(Icons.Default.ContentPaste, stringResource(R.string.web_sources_paste))
+                                    }
+                                } else {
+                                    IconButton(onClick = { onInputChange("") }) {
+                                        Icon(Icons.Default.Close, stringResource(R.string.web_import_close))
+                                    }
+                                }
+                            },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                            keyboardActions = KeyboardActions(onGo = { onFetch() }),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        AnimatedVisibility(input.isNotBlank() && !busy, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = onFetch, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.novel_fetch)) }
+                                FilledTonalButton(
+                                    onClick = {
+                                        runCatching { WebImporters.withCatalog(WebImporters.normalizeUrl(input)) }.onSuccess { url ->
+                                            if (series.none { it.url == url }) {
+                                                series.add(0, WebSource(defaultSourceName(url), url))
+                                                persist()
+                                            }
+                                            onInputChange("")
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { Text(stringResource(R.string.novel_save_series)) }
+                                FilledTonalButton(onClick = onBrowser, modifier = Modifier.fillMaxWidth()) {
+                                    Text(stringResource(R.string.novel_open_browser))
+                                }
+                            }
+                        }
+                        AnimatedVisibility(error != null) {
+                            Text(error.orEmpty(), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
+                        }
                     }
-                }
-                Box(Modifier.fillMaxWidth().height(4.dp)) {
-                    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
             }
         }
-        Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Spacer(Modifier.height(32.dp))
-            Surface(shape = RoundedCornerShape(32.dp), color = colors.primaryContainer, modifier = Modifier.size(96.dp)) {
-                Box(contentAlignment = Alignment.Center) {
-                    if (busy) CircularProgressIndicator() else Icon(Icons.Default.Download, null, Modifier.size(40.dp), tint = colors.onPrimaryContainer)
-                }
+        if (series.isNotEmpty()) {
+            item(key = "title") {
+                Text(
+                    stringResource(R.string.novel_saved_series, series.size),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 8.dp, top = 8.dp),
+                )
             }
-            Text(stringResource(R.string.add_from_novel), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-            Text(
-                stringResource(R.string.web_import_hint_novel),
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-            AnimatedVisibility(input.isNotBlank() && !busy, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-                FilledTonalButton(onClick = onBrowser) { Text(stringResource(R.string.novel_open_browser)) }
-            }
-            AnimatedVisibility(error != null, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-                Surface(shape = RoundedCornerShape(20.dp), color = colors.errorContainer, modifier = Modifier.animateContentSize()) {
-                    Text(error.orEmpty(), Modifier.padding(16.dp), color = colors.onErrorContainer)
-                }
+        }
+        items(series.sortedByDescending { it.pinned }, key = { "novel:" + it.url }) { source ->
+            Box(Modifier.animateItem()) {
+                SourceCard(
+                    source = source,
+                    nextNumber = null,
+                    onOpen = { if (!busy) open(source) },
+                    onTogglePin = {
+                        val index = series.indexOfFirst { it.url == source.url }
+                        if (index >= 0) series[index] = source.copy(pinned = !source.pinned)
+                        persist()
+                    },
+                    onEdit = { renaming = source },
+                    onNumber = {},
+                    onDelete = {
+                        series.removeAll { it.url == source.url }
+                        persist()
+                    },
+                )
             }
         }
     }

@@ -270,7 +270,7 @@ private fun SeriesBanner(
                             .aspectRatio(2f / 3f)
                             .shadow(6.dp, RoundedCornerShape(12.dp))
                             .clip(RoundedCornerShape(12.dp))
-                            .pressableTile(onClick = { onCoverClick(featured) }, shape = RoundedCornerShape(12.dp)),
+                            .pressableTile(onClick = onClick, shape = RoundedCornerShape(12.dp)),
                     ) {
                         ThemedBookCover(item = featured, contentDescription = null, modifier = Modifier.fillMaxSize())
                     }
@@ -371,7 +371,7 @@ private fun SeriesBanner(
                             modifier = Modifier.padding(top = 2.dp),
                         ) {
                             items(volumes, key = { it.bookId }) { volume ->
-                                MiniCover(volume, onClick = { onCoverClick(volume) })
+                                MiniCover(volume, onClick = onClick)
                             }
                         }
                     }

@@ -85,8 +85,15 @@ internal fun VellumFullscreenPage(
     onDismiss: () -> Unit,
     actions: @Composable () -> Unit = {},
     snackbarHost: @Composable () -> Unit = {},
+    /** False, wenn die Seite schon in einem Vollbild-Fenster liegt. */
+    inDialog: Boolean = true,
     content: LazyListScope.() -> Unit,
 ) {
+    val page: @Composable () -> Unit = { VellumPageScaffold(title, onDismiss, actions, snackbarHost, content) }
+    if (!inDialog) {
+        page()
+        return
+    }
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -101,6 +108,19 @@ internal fun VellumFullscreenPage(
                 }
             }
         }
+        page()
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun VellumPageScaffold(
+    title: String,
+    onDismiss: () -> Unit,
+    actions: @Composable () -> Unit,
+    snackbarHost: @Composable () -> Unit,
+    content: LazyListScope.() -> Unit,
+) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             contentWindowInsets = WindowInsets.safeDrawing,
@@ -126,7 +146,6 @@ internal fun VellumFullscreenPage(
                 )
             }
         }
-    }
 }
 
 /** Floats a block in once; scrolling it off screen and back does not replay the animation. */

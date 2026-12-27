@@ -160,6 +160,7 @@ internal fun NovelImportDialog(
                 toc = parsed
                 sourceUrl = url
                 bookTitle = parsed.title
+                WebSourcesStore.learnNovelTitle(context, url, parsed.title)
                 selected = parsed.chapters.indices.toSet()
                 phase = NovelPhase.PREVIEW
                 // The list is already on screen; refine a guessed title/author in the background.

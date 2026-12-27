@@ -110,11 +110,14 @@ internal fun UnifiedShelvesSection(
     val key = selectedShelfId ?: RootKey
     val trail = remember { ShelfTrail(key) }
     val touch = remember { arrayOf(TransformOrigin.Center) }
+    // Jede neue Seite liegt über der alten, sonst schluckt die ausblendende Seite Taps.
+    val step = remember { floatArrayOf(0f) }
     val hasNavigated = remember { booleanArrayOf(false) }
     val origins = remember { HashMap<String, TransformOrigin>() }
     if (!trail.isCurrent(key)) {
         trail.visit(key)
         hasNavigated[0] = true
+        step[0] += 1f
         if (!trail.back) origins[key] = touch[0]
     }
     val saved = rememberSaveableStateHolder()
@@ -181,8 +184,7 @@ internal fun UnifiedShelvesSection(
                 } else {
                     scaleOut(move, targetScale = 1.06f) + fadeOut(fade)
                 }
-                // Beim Zurückgehen schrumpft die alte Seite oben in ihre Kachel zurück.
-                ContentTransform(enter, exit, targetContentZIndex = if (back) -1f else 1f, sizeTransform = null)
+                ContentTransform(enter, exit, targetContentZIndex = step[0], sizeTransform = null)
             },
             label = "shelfNavigation",
         ) { shown ->

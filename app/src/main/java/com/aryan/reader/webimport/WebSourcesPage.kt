@@ -360,15 +360,16 @@ internal fun WebSourcesDialog(
 }
 
 @Composable
-private fun SourceCard(
+internal fun SourceCard(
     source: WebSource,
-    nextNumber: Int,
+    nextNumber: Int?,
     onOpen: () -> Unit,
     onTogglePin: () -> Unit,
     onEdit: () -> Unit,
     onNumber: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    val preview = rememberSitePreview(source.url)
     val context = LocalContext.current
     var menu by remember { mutableStateOf(false) }
     val scheme = MaterialTheme.colorScheme
@@ -388,11 +389,20 @@ private fun SourceCard(
         Row(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Surface(shape = VellumShapes.Medium, color = tile, contentColor = onTile, modifier = Modifier.size(52.dp)) {
                 Box(contentAlignment = Alignment.Center) {
+                    // Der Buchstabe bleibt darunter, falls die Seite kein Bild liefert.
                     Text(
                         source.name.trim().take(1).uppercase(),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                     )
+                    if (preview != null) {
+                        coil.compose.AsyncImage(
+                            model = preview,
+                            contentDescription = null,
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.matchParentSize(),
+                        )
+                    }
                 }
             }
             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
@@ -414,8 +424,9 @@ private fun SourceCard(
                 } else {
                     stringResource(R.string.web_sources_never_opened)
                 }
+                val chip = nextNumber?.let { " · " + stringResource(R.string.web_sources_next_chip, it) }.orEmpty()
                 Text(
-                    "$opened · ${stringResource(R.string.web_sources_next_chip, nextNumber)}",
+                    opened + chip,
                     style = MaterialTheme.typography.labelSmall,
                     color = scheme.onSurfaceVariant,
                     maxLines = 1,
@@ -436,7 +447,7 @@ private fun SourceCard(
                         pick(onTogglePin)
                     }
                     MenuEntry(Icons.Default.Edit, R.string.web_sources_edit) { pick(onEdit) }
-                    MenuEntry(Icons.Default.Tag, R.string.web_sources_next_name) { pick(onNumber) }
+                    if (nextNumber != null) MenuEntry(Icons.Default.Tag, R.string.web_sources_next_name) { pick(onNumber) }
                     MenuEntry(Icons.Default.ContentCopy, R.string.web_sources_copy_link) {
                         pick {
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -462,7 +473,7 @@ private fun MenuEntry(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
 }
 
 @Composable
-private fun RenameSourceDialog(source: WebSource, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+internal fun RenameSourceDialog(source: WebSource, onDismiss: () -> Unit, onSave: (String) -> Unit) {
     var name by rememberSaveable(source.url) { mutableStateOf(source.name) }
     AlertDialog(
         onDismissRequest = onDismiss,

@@ -111,8 +111,8 @@ internal object WebSourcesStore {
     private const val PREFS = "web_sources_prefs"
     private const val KEY = "sources"
 
-    fun load(context: Context): List<WebSource> {
-        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null) ?: return emptyList()
+    fun load(context: Context, key: String = KEY): List<WebSource> {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(key, null) ?: return emptyList()
         return try {
             val array = JSONArray(raw)
             (0 until array.length()).mapNotNull { index ->
@@ -129,12 +129,22 @@ internal object WebSourcesStore {
         }
     }
 
-    fun save(context: Context, sources: List<WebSource>) {
+    fun save(context: Context, sources: List<WebSource>, key: String = KEY) {
         val array = JSONArray()
         sources.forEach {
             array.put(JSONObject().put("name", it.name).put("url", it.url).put("pinned", it.pinned).put("lastOpened", it.lastOpened))
         }
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, array.toString()).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(key, array.toString()).apply()
+    }
+
+    const val NOVELS = "novel_series"
+
+    /** Ersetzt den Platzhalter-Namen einer gespeicherten Serie durch den echten Titel. */
+    fun learnNovelTitle(context: Context, url: String, title: String) {
+        if (title.isBlank()) return
+        val list = load(context, NOVELS)
+        val updated = list.map { if (it.url == url && it.name == defaultSourceName(url)) it.copy(name = title) else it }
+        if (updated != list) save(context, updated, NOVELS)
     }
 
     private const val CLIP_COUNTS = "web_clip_counts_prefs"

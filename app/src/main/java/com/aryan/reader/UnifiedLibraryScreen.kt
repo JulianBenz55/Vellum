@@ -518,9 +518,17 @@ fun UnifiedLibraryScreen(
     val inTagDetail = section == UnifiedLibrarySection.TAGS && tagShelf != null
     val inTrackingSettings = section == UnifiedLibrarySection.TAGS && showTrackingSettings && tagShelf == null
 
+    // Merkt sich den Weg ("" = Regal-Startseite): Zurück führt dorthin, wo man wirklich herkam.
+    val shelfHistory = rememberSaveable { arrayListOf<String>() }
+    LaunchedEffect(selectedShelfId) { if (selectedShelfId == null) shelfHistory.clear() }
+
     fun navigateShelfUp() {
-        val parentId = selectedShelfId?.let { id -> allShelves.find { it.id == id } }?.parentShelfId
-        selectedShelfId = parentId
+        if (shelfHistory.isNotEmpty()) {
+            val previous = shelfHistory.removeAt(shelfHistory.lastIndex)
+            selectedShelfId = previous.takeIf { id -> allShelves.any { it.id == id } }
+        } else {
+            selectedShelfId = selectedShelfId?.let { id -> allShelves.find { it.id == id } }?.parentShelfId
+        }
     }
 
     BackHandler(enabled = selectedItems.isNotEmpty() || selectedShelfId != null || inTagDetail || inTrackingSettings) {
@@ -610,6 +618,7 @@ fun UnifiedLibraryScreen(
                 selectedTagId = selectedTagId,
                 seriesSelected = section == UnifiedLibrarySection.SHELVES && selectedShelfId == SMART_SERIES_ID,
                 onSeriesSelected = {
+                    shelfHistory.clear()
                     selectedShelfId = SMART_SERIES_ID
                     selectedTagId = null
                     showTrackingSettings = false
@@ -967,8 +976,14 @@ fun UnifiedLibraryScreen(
                             downloadingBookIds = uiState.downloadingBookIds,
                             usePdfFileNameAsDisplayName = uiState.usePdfFileNameAsDisplayName,
                             widthSizeClass = widthSizeClass,
-                            onShelfSelected = { selectedShelfId = it.id },
-                            onBreadcrumbNavigate = { shelfId -> selectedShelfId = shelfId },
+                            onShelfSelected = {
+                                shelfHistory.add(selectedShelfId.orEmpty())
+                                selectedShelfId = it.id
+                            },
+                            onBreadcrumbNavigate = { shelfId ->
+                                shelfHistory.clear()
+                                selectedShelfId = shelfId
+                            },
                             onRenameShelf = { shelfId -> shelfIdPendingRename = shelfId },
                             onDeleteShelf = { shelfId -> shelfIdPendingDelete = shelfId },
                             onAddBooks = { shelfId -> shelfIdAddingBooks = shelfId },
