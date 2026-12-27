@@ -19,6 +19,8 @@ package com.aryan.reader
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.spring
@@ -27,20 +29,14 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -60,8 +56,6 @@ import androidx.compose.ui.unit.dp
 import com.aryan.reader.data.RecentFileItem
 import com.aryan.reader.shared.SortOrder
 
-/** Material-3-Kurven "emphasized decelerate / accelerate". */
-private val EmphasizedIn = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
 private const val RootKey = "shelf-root"
 
 /** Weg durch die Regale, um vorwärts und zurück zu unterscheiden. */
@@ -116,9 +110,11 @@ internal fun UnifiedShelvesSection(
     val key = selectedShelfId ?: RootKey
     val trail = remember { ShelfTrail(key) }
     val touch = remember { arrayOf(TransformOrigin.Center) }
+    val hasNavigated = remember { booleanArrayOf(false) }
     val origins = remember { HashMap<String, TransformOrigin>() }
     if (!trail.isCurrent(key)) {
         trail.visit(key)
+        hasNavigated[0] = true
         if (!trail.back) origins[key] = touch[0]
     }
     val saved = rememberSaveableStateHolder()
@@ -140,8 +136,8 @@ internal fun UnifiedShelvesSection(
     Column(modifier) {
         AnimatedVisibility(
             visible = showBar,
-            enter = expandVertically(tween(300, easing = EmphasizedIn)) + fadeIn(tween(220)),
-            exit = shrinkVertically(tween(220)) + fadeOut(tween(120)),
+            enter = fadeIn(spring(stiffness = Spring.StiffnessMediumLow)),
+            exit = ExitTransition.None,
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
@@ -172,33 +168,45 @@ internal fun UnifiedShelvesSection(
             transitionSpec = {
                 val back = trail.back
                 val origin = origins[if (back) initialState else targetState] ?: TransformOrigin.Center
-                val grow = spring<Float>(dampingRatio = 0.86f, stiffness = 320f)
+                // Nur Skalierung und Deckkraft: läuft auf der GPU, ohne neu zu messen.
+                val move = spring<Float>(dampingRatio = 0.82f, stiffness = 380f, visibilityThreshold = 0.001f)
+                val fade = spring<Float>(stiffness = Spring.StiffnessMediumLow)
                 val enter = if (back) {
-                    scaleIn(grow, initialScale = 1.08f) + fadeIn(tween(260))
+                    scaleIn(move, initialScale = 1.06f) + fadeIn(fade)
                 } else {
-                    scaleIn(grow, initialScale = 0.55f, transformOrigin = origin) + fadeIn(tween(160))
+                    scaleIn(move, initialScale = 0.8f, transformOrigin = origin) + fadeIn(fade)
                 }
                 val exit = if (back) {
-                    scaleOut(tween(340, easing = EmphasizedIn), targetScale = 0.55f, transformOrigin = origin) +
-                        fadeOut(tween(220, delayMillis = 80))
+                    scaleOut(move, targetScale = 0.8f, transformOrigin = origin) + fadeOut(fade)
                 } else {
-                    scaleOut(tween(340, easing = EmphasizedIn), targetScale = 1.08f) + fadeOut(tween(200))
+                    scaleOut(move, targetScale = 1.06f) + fadeOut(fade)
                 }
                 // Beim Zurückgehen schrumpft die alte Seite oben in ihre Kachel zurück.
-                ContentTransform(enter, exit, targetContentZIndex = if (back) -1f else 1f, sizeTransform = SizeTransform(clip = false))
+                ContentTransform(enter, exit, targetContentZIndex = if (back) -1f else 1f, sizeTransform = null)
             },
             label = "shelfNavigation",
         ) { shown ->
-            val corner by transition.animateDp(label = "corner") { if (it == EnterExitState.Visible) 0.dp else 36.dp }
+            val corner = transition.animateDp(
+                transitionSpec = { spring(dampingRatio = 1f, stiffness = 380f) },
+                label = "corner",
+            ) { if (it == EnterExitState.Visible) 0.dp else 32.dp }
             val moving = transition.currentState != transition.targetState
             val surface = MaterialTheme.colorScheme.background
-            val returning = remember { trail.back }
+            val navigated = remember { hasNavigated[0] }
             saved.SaveableStateProvider(shown) {
-                CompositionLocalProvider(com.aryan.reader.shared.ui.LocalSkipCardEntrance provides returning) {
+                CompositionLocalProvider(com.aryan.reader.shared.ui.LocalSkipCardEntrance provides navigated) {
                     UnifiedShelfPage(
                         onActions = { actions[shown] = it },
                         modifier = Modifier.fillMaxSize().then(
-                            if (moving) Modifier.clip(RoundedCornerShape(corner)).background(surface) else Modifier,
+                            if (moving) {
+                                // Der Wert wird erst beim Zeichnen gelesen: kein Neuaufbau je Bild.
+                                Modifier.graphicsLayer {
+                                    shape = RoundedCornerShape(corner.value.coerceAtLeast(0.dp))
+                                    clip = true
+                                }.background(surface)
+                            } else {
+                                Modifier
+                            },
                         ),
                         shelves = shelves,
                         selectedShelfId = shown.takeIf { it != RootKey },
