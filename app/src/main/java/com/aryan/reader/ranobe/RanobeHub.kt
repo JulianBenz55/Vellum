@@ -185,7 +185,7 @@ private fun HubScreen(prefs: SharedPreferences, library: List<RecentFileItem>, o
             .sortedWith(compareByDescending<Volume> { "${it.id}" in pins }.thenByDescending { it.date })
     }
     openVolume?.let { (series, volume) ->
-        RanobeVolumeSheet(series, volume, ownedBook(prefs, library, series.name, volume.number), onRead) { openVolume = null }
+        RanobeVolumeSheet(series, volume, ownedBook(prefs, library, series.name, volume), onRead) { openVolume = null }
     }
     val back = { if (genre != null) genre = null else if (detail != null) detail = null else onClose() }
     Dialog(onDismissRequest = back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -256,7 +256,7 @@ private fun HubScreen(prefs: SharedPreferences, library: List<RecentFileItem>, o
                         when {
                             g != null -> SeriesList(hub.series.filter { g in it.genres }, loading) { detail = it; genre = null }
                             d != null -> hub.series.firstOrNull { it.name == d }?.let { s -> SeriesDetail(s, { openVolume = s to it }) { genre = it } }
-                            p == 3 -> RanobeAccountPage(prefs, library) { round++ }
+                            p == 3 -> RanobeAccountPage(prefs)
                             p == 0 -> SeriesList(hub.series, loading) { detail = it }
                             p == 1 -> VolumeList(hub.upcoming.sortedBy { it.date }, loading, byMonth = true)
                             else -> VolumeList(fresh, loading, byMonth = false, pins = pins, hint = stringResource(R.string.ranobe_new_hint)) { v ->
@@ -322,7 +322,7 @@ private fun SeriesDetail(series: SeriesInfo, onVolume: (VolumeInfo) -> Unit, onG
                         alpha = if (v.owned) 1f else 0.55f)
                     if (v.owned) VellumCheckBadge(1f, Modifier.align(Alignment.BottomEnd).padding(6.dp).size(28.dp))
                 }
-                Text(stringResource(R.string.ranobe_volume_n, v.number), style = VellumTypography.Caption, maxLines = 1)
+                Text(if (v.special) "SP ${v.number}" else stringResource(R.string.ranobe_volume_n, v.number), style = VellumTypography.Caption, maxLines = 1)
                 if (!v.owned && v.date > today()) Text(dateText(v.date), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
             }
         }

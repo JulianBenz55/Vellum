@@ -118,6 +118,7 @@ internal fun NovelImportDialog(
     var error by remember { mutableStateOf<String?>(null) }
     var job by remember { mutableStateOf<Job?>(null) }
     var showBrowser by remember { mutableStateOf(false) }
+    var progressNote by remember { mutableStateOf<String?>(null) }
     // WebView User-Agent after a login/challenge in the in-app browser; clearance cookies are bound to it.
     var sessionUa by remember { mutableStateOf<String?>(null) }
 
@@ -161,7 +162,12 @@ internal fun NovelImportDialog(
                 sourceUrl = url
                 bookTitle = parsed.title
                 WebSourcesStore.learnNovelTitle(context, url, parsed.title)
-                selected = parsed.chapters.indices.toSet()
+                val next = NovelProgress.next(context, url, parsed.chapters.map { it.url })
+                selected = next?.selection ?: parsed.chapters.indices.toSet()
+                progressNote = next?.let {
+                    if (it.selection.isEmpty()) context.getString(R.string.novel_progress_complete, it.lastIndex + 1)
+                    else context.getString(R.string.novel_progress_next, it.lastIndex + 1, it.selection.size)
+                }
                 phase = NovelPhase.PREVIEW
                 // The list is already on screen; refine a guessed title/author in the background.
                 if (parsed.weakTitle || parsed.weakAuthor) {
@@ -225,6 +231,7 @@ internal fun NovelImportDialog(
                     phase = NovelPhase.PREVIEW
                     error = context.getString(R.string.novel_error_none_downloaded)
                 } else {
+                    NovelProgress.record(context, sourceUrl, chosen.map { it.url })
                     onImported(book.file)
                     if (book.failures > 0) {
                         Toast.makeText(
@@ -308,6 +315,7 @@ internal fun NovelImportDialog(
                             error = null
                         },
                         error = error,
+                        note = progressNote,
                         onBack = back,
                         onDownload = { startDownload() },
                     )
@@ -345,6 +353,7 @@ private fun NovelChapterPicker(
     selected: Set<Int>,
     onSelectedChange: (Set<Int>) -> Unit,
     error: String?,
+    note: String?,
     onBack: () -> Unit,
     onDownload: () -> Unit,
 ) {
@@ -434,6 +443,14 @@ private fun NovelChapterPicker(
                         AssistChip(
                             onClick = { showRange = true },
                             label = { Text(stringResource(R.string.novel_select_range)) },
+                        )
+                    }
+                    note?.let {
+                        Text(
+                            it,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                         )
                     }
                     HorizontalDivider()

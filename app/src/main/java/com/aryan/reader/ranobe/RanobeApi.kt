@@ -104,8 +104,39 @@ internal fun parseVolumes(books: JSONArray): List<RemoteVolume> {
 
 internal fun isSpecialName(name: String) = specialName.containsMatchIn(name)
 
-internal fun matchVolume(volumes: List<RemoteVolume>, localName: String, number: Int, offset: Int): RemoteVolume? =
-    volumes.filter { it.special == isSpecialName(localName) }.ifEmpty { volumes }.firstOrNull { it.number == number + offset }
+/** Ein eigenes Buch mit seiner Nummer; SP-Bände einer Hauptreihe zählen getrennt. */
+internal class LocalVolume(val book: RecentFileItem, val number: Int, val special: Boolean)
+
+internal fun isSpecialBook(seriesName: String, book: RecentFileItem) =
+    !isSpecialName(seriesName) && specialTitle.containsMatchIn(book.title ?: book.displayName)
+
+internal fun localVolumes(seriesName: String, books: List<RecentFileItem>): List<LocalVolume> {
+    var normal = 0
+    var special = 0
+    return books.sortedBy { it.seriesIndex ?: Double.MAX_VALUE }.map { book ->
+        if (isSpecialBook(seriesName, book)) {
+            special++
+            val inTitle = volumeNumber.find(book.title ?: book.displayName)?.groupValues?.get(1)?.toIntOrNull()
+            LocalVolume(book, inTitle ?: special, true)
+        } else {
+            normal++
+            LocalVolume(book, book.seriesIndex?.toInt() ?: normal, false)
+        }
+    }
+}
+
+/** Hauptreihen zeigen alles samt SP; eine eigene SP-Reihe nur die Spezialbände. */
+internal fun volumesFor(seriesName: String, all: List<RemoteVolume>): List<RemoteVolume> =
+    if (isSpecialName(seriesName)) all.filter { it.special }.ifEmpty { all } else all
+
+/** Der Versatz gilt nur für die eigene Zählung der Reihe, nicht für SP-Bände darin. */
+internal fun localNumberOf(seriesName: String, volume: RemoteVolume, offset: Int) =
+    if (volume.special == isSpecialName(seriesName)) volume.number - offset else volume.number
+
+internal fun matchVolume(volumes: List<RemoteVolume>, localName: String, number: Int, offset: Int, special: Boolean = false): RemoteVolume? {
+    if (special) return volumes.firstOrNull { it.special && it.number == number }
+    return volumes.filter { it.special == isSpecialName(localName) }.ifEmpty { volumes }.firstOrNull { it.number == number + offset }
+}
 
 internal class Remote(val id: Int, val title: String)
 

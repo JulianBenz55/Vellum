@@ -112,6 +112,8 @@ internal fun SeriesListScreen(
     series: List<Shelf>,
     onSeriesSelected: (Shelf) -> Unit,
     onBookClick: (RecentFileItem) -> Unit,
+    /** False auf Autorenseiten: dort öffnet ein Cover die Reihe. */
+    coversOpenBooks: Boolean = true,
     modifier: Modifier = Modifier,
     /** Bücher ohne Reihe (z. B. in einem Stichwort oder bei einem Autor), unter den Reihen gezeigt. */
     footerBooks: List<RecentFileItem> = emptyList(),
@@ -183,7 +185,8 @@ internal fun SeriesListScreen(
                 shelf = shelf,
                 status = statusByShelf[shelf.id].orEmpty(),
                 onClick = { onSeriesSelected(shelf) },
-                onCoverClick = onBookClick,
+                onContinue = onBookClick,
+                onCoverClick = { if (coversOpenBooks) onBookClick(it) else onSeriesSelected(shelf) },
                 modifier = Modifier
                     .padding(horizontal = 16.dp)
                     .animateItem()
@@ -234,6 +237,7 @@ private fun SeriesBanner(
     status: List<String>,
     onClick: () -> Unit,
     onCoverClick: (RecentFileItem) -> Unit,
+    onContinue: (RecentFileItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val volumes = shelf.directBooks
@@ -270,7 +274,7 @@ private fun SeriesBanner(
                             .aspectRatio(2f / 3f)
                             .shadow(6.dp, RoundedCornerShape(12.dp))
                             .clip(RoundedCornerShape(12.dp))
-                            .pressableTile(onClick = onClick, shape = RoundedCornerShape(12.dp)),
+                            .pressableTile(onClick = { onCoverClick(featured) }, shape = RoundedCornerShape(12.dp)),
                     ) {
                         ThemedBookCover(item = featured, contentDescription = null, modifier = Modifier.fillMaxSize())
                     }
@@ -343,7 +347,7 @@ private fun SeriesBanner(
                                     .padding(top = 4.dp)
                                     .clip(RoundedCornerShape(50))
                                     .background(scheme.secondaryContainer)
-                                    .clickable { onCoverClick(next) }
+                                    .clickable { onContinue(next) }
                                     .padding(horizontal = 12.dp, vertical = 4.dp),
                             )
                         } else if (label.isNotEmpty()) {
@@ -371,7 +375,7 @@ private fun SeriesBanner(
                             modifier = Modifier.padding(top = 2.dp),
                         ) {
                             items(volumes, key = { it.bookId }) { volume ->
-                                MiniCover(volume, onClick = onClick)
+                                MiniCover(volume, onClick = { onCoverClick(volume) })
                             }
                         }
                     }

@@ -6,10 +6,6 @@
     <string name="ranobe_account_signed_in">Angemeldet als %1$s</string>
     <string name="ranobe_account_remove">Token entfernen</string>
     <string name="ranobe_notify">Bei neuen Bänden und Statusänderungen benachrichtigen</string>
-    <string name="ranobe_suggest">Reihen vorschlagen</string>
-    <string name="ranobe_suggest_none">Keine neuen Vorschläge</string>
-    <string name="ranobe_confirm">Bestätigen</string>
-    <string name="ranobe_skip">Überspringen</string>
     <string name="ranobe_read">Lesen</string>
     <string name="ranobe_release_date">Erscheint/erschienen: %1$s</string>
     <string name="ranobe_date_unknown">Erscheinungsdatum unbekannt</string>

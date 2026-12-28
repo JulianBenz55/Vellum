@@ -84,7 +84,7 @@ import com.aryan.reader.R
 internal fun RanobeSyncSection(seriesName: String, unsorted: List<RecentFileItem>) {
     val volumes = unsorted.sortedBy { it.seriesIndex ?: Double.MAX_VALUE }
     var connecting by remember { mutableStateOf(false) }
-    var showVolumes by remember { mutableStateOf(false) }
+    var showMore by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("ranobedb", Context.MODE_PRIVATE) }
     val scope = rememberCoroutineScope()
@@ -100,7 +100,6 @@ internal fun RanobeSyncSection(seriesName: String, unsorted: List<RecentFileItem
     var info by remember { mutableStateOf("") }
     var tags by remember { mutableStateOf(emptyList<String>()) }
     var related by remember { mutableStateOf(emptyList<String>()) }
-    var showInfo by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
 
@@ -123,9 +122,9 @@ internal fun RanobeSyncSection(seriesName: String, unsorted: List<RecentFileItem
     }
 
     // Only finished or rated volumes are sent, so nothing else on the site is touched.
-    val matches = volumes.mapIndexedNotNull { i, volume ->
-        val number = volume.seriesIndex?.toInt() ?: (i + 1)
-        val remote = matchVolume(books, seriesName, number, offset) ?: return@mapIndexedNotNull null
+    val matches = localVolumes(seriesName, volumes).mapNotNull { local ->
+        val volume = local.book
+        val remote = matchVolume(books, seriesName, local.number, offset, local.special) ?: return@mapNotNull null
         if (volume.isRead() || bookStars(volume.bookId) != null) volume to remote else null
     }
 
@@ -166,8 +165,10 @@ internal fun RanobeSyncSection(seriesName: String, unsorted: List<RecentFileItem
                         val status = if (volume.isRead()) "Finished" else "Reading"
                         call(token, "/user/book/${remote.id}", entry(status, bookStars(volume.bookId)?.toDouble()))
                     }
-                    val read = volumes.count { it.isRead() }
-                    val complete = read == volumes.size && volumes.size >= books.count { it.special == isSpecialName(seriesName) }
+                    // SP-Bände zählen nicht für den Lesestand der Hauptreihe.
+                    val main = volumes.filter { !isSpecialBook(seriesName, it) }
+                    val read = main.count { it.isRead() }
+                    val complete = read == main.size && main.size >= books.count { it.special == isSpecialName(seriesName) }
                     val body = entry(if (complete) "Finished" else "Reading", seriesStarValue(seriesName, volumes))
                         .put("volumes_read", read)
                         .put("langs", JSONArray().put(lang))
@@ -180,25 +181,20 @@ internal fun RanobeSyncSection(seriesName: String, unsorted: List<RecentFileItem
                     stringResource(R.string.ranobe_overwrites_warning),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
                 )
-                TextButton({ showInfo = !showInfo }) { Text(stringResource(if (showInfo) R.string.ranobe_hide_info else R.string.ranobe_show_info)) }
-                if (showInfo) {
+                TextButton({ showMore = !showMore }, Modifier.fillMaxWidth()) {
+                    Text(stringResource(if (showMore) R.string.ranobe_less else R.string.ranobe_more))
+                }
+                if (showMore) {
                     Text(info.ifBlank { stringResource(R.string.ranobe_no_description) }, style = MaterialTheme.typography.bodySmall, maxLines = 12, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     if (tags.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         tags.take(20).forEach { SuggestionChip({}, { Text(it) }) }
                     }
                     if (related.isNotEmpty()) Text(stringResource(R.string.ranobe_related, related.joinToString(", ")), style = MaterialTheme.typography.labelMedium)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton({ showVolumes = !showVolumes }, Modifier.weight(1f)) {
-                        Text(stringResource(if (showVolumes) R.string.ranobe_hide_matching else R.string.ranobe_check_matching))
-                    }
-                    TextButton(enabled = !busy, onClick = {
-                        seriesId = 0; books = emptyList(); message = ""; prefs.edit().remove("series:$seriesName").apply()
-                    }) { Text(stringResource(R.string.ranobe_disconnect)) }
-                }
-                if (showVolumes) {
+                    HorizontalDivider()
+                    Text(stringResource(R.string.ranobe_shift_title), style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.ranobe_shift_hint), style = MaterialTheme.typography.bodySmall)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.ranobe_offset, offset), Modifier.weight(1f))
+                        Text(stringResource(R.string.ranobe_shift_value, offset), Modifier.weight(1f))
                         listOf(-1 to "−", 1 to "+").forEach { (step, label) ->
                             FilledTonalIconButton(enabled = !busy, onClick = {
                                 offset += step; prefs.edit().putInt("offset:$seriesName", offset).apply()
@@ -208,6 +204,9 @@ internal fun RanobeSyncSection(seriesName: String, unsorted: List<RecentFileItem
                     matches.forEach { (volume, remote) ->
                         Text("${volume.title ?: volume.displayName}\n→ ${remote.title}", style = MaterialTheme.typography.bodySmall)
                     }
+                    TextButton(enabled = !busy, onClick = {
+                        seriesId = 0; books = emptyList(); message = ""; prefs.edit().remove("series:$seriesName").apply()
+                    }) { Text(stringResource(R.string.ranobe_disconnect)) }
                 }
             }
         }

@@ -126,8 +126,7 @@ internal object RanobeSyncEngine {
                 if (report.offline) break
                 val lang = prefs.getString("lang:$name", "en") ?: "en"
                 val offset = prefs.getInt("offset:$name", 0)
-                val ownedJson = runCatching { JSONArray(prefs.getString("owned:$name", "[]")) }.getOrDefault(JSONArray())
-                val owned = (0 until ownedJson.length()).map { ownedJson.getJSONObject(it).getInt("n") }.toSet()
+                val owned = ownedVolumes(prefs, name).keys
                 val seriesKey = "s2:$seriesId"
                 val previousIds = RanobeStore.get(context, seriesKey)?.optJSONArray("books")?.let { a -> (0 until a.length()).map { a.getJSONObject(it).getInt("id") } }.orEmpty()
                 if (!fresh(seriesKey)) {
@@ -161,9 +160,8 @@ internal object RanobeSyncEngine {
                 }
                 val series = RanobeStore.get(context, seriesKey) ?: continue
                 val all = parseVolumes(series.getJSONArray("books"))
-                val group = all.filter { it.special == isSpecialName(name) }.ifEmpty { all }
-                for (v in group) {
-                    if (v.number - offset in owned) continue
+                for (v in volumesFor(name, all)) {
+                    if ((localNumberOf(name, v, offset) to (v.special && !isSpecialName(name))) in owned) continue
                     val key = "b${v.id}"
                     val released = RanobeStore.get(context, key)?.optJSONObject("dates")?.optInt(lang, 0)?.let { it in 1..today() } == true
                     if (released || fresh(key)) continue

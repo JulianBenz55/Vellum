@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ranobe_more">More options</string>
+    <string name="ranobe_less">Fewer options</string>
+    <string name="ranobe_shift_title">Volumes don\'t match?</string>
+    <string name="ranobe_shift_hint">The list shows which of your books belongs to which volume on RanobeDB. If everything is off by one, shift the numbers.</string>
+    <string name="ranobe_shift_value">Shift: %1$d</string>
+    <string name="novel_progress_next">Loaded up to chapter %1$d · next %2$d selected</string>
+    <string name="novel_progress_complete">Loaded up to chapter %1$d · no new chapters</string>
+</resources>

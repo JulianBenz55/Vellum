@@ -64,6 +64,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
@@ -136,7 +138,18 @@ internal fun NovelAddressPage(
         }
     }
 
-    VellumFullscreenPage(title = stringResource(R.string.add_from_novel), onDismiss = onClose, inDialog = false) {
+    var hintExpanded by rememberSaveable { mutableStateOf(false) }
+
+    VellumFullscreenPage(
+        title = stringResource(R.string.add_from_novel),
+        onDismiss = onClose,
+        inDialog = false,
+        actions = {
+            IconButton(onClick = { hintExpanded = !hintExpanded }) {
+                Icon(Icons.Default.Info, contentDescription = stringResource(R.string.web_sources_toggle_hint))
+            }
+        },
+    ) {
         item(key = "address") {
             VellumEntrance(0) {
                 Surface(
@@ -151,11 +164,13 @@ internal fun NovelAddressPage(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         VellumFloatingOrb(Icons.Default.Download)
-                        Text(
-                            stringResource(R.string.web_import_hint_novel),
-                            style = MaterialTheme.typography.bodyMedium,
-                            textAlign = TextAlign.Center,
-                        )
+                        AnimatedVisibility(visible = hintExpanded) {
+                            Text(
+                                stringResource(R.string.web_import_hint_novel),
+                                style = MaterialTheme.typography.bodyMedium,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
                         OutlinedTextField(
                             value = input,
                             onValueChange = onInputChange,

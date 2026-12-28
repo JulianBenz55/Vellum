@@ -102,6 +102,7 @@ internal class VolumeInfo(
     val remoteCover: String?,
     val owned: Boolean,
     val date: Int,
+    val special: Boolean,
 )
 
 internal class SeriesInfo(
@@ -150,10 +151,9 @@ internal object RanobeSnapshot {
      */
     fun saveSeries(context: Context, name: String, volumes: List<RecentFileItem>) {
         val prefs = context.getSharedPreferences("ranobedb", Context.MODE_PRIVATE)
-        val local = volumes.sortedBy { it.seriesIndex ?: Double.MAX_VALUE }
         val array = JSONArray()
-        local.forEachIndexed { i, book ->
-            array.put(JSONObject().put("n", book.seriesIndex?.toInt() ?: (i + 1)).put("c", book.coverImagePath.orEmpty()))
+        localVolumes(name, volumes).forEach {
+            array.put(JSONObject().put("n", it.number).put("s", it.special).put("c", it.book.coverImagePath.orEmpty()))
         }
         val key = "owned:$name"
         val text = array.toString()
@@ -166,6 +166,14 @@ internal fun names(array: JSONArray?, role: String): List<String> = (0 until (ar
     .map { it.optString("romaji").ifBlank { it.optString("name") } }
     .distinct()
 
+/** Eigene Bände als (Nummer, ist SP) mit Coverpfad. */
+internal fun ownedVolumes(prefs: SharedPreferences, name: String): Map<Pair<Int, Boolean>, String> {
+    val json = runCatching { JSONArray(prefs.getString("owned:$name", "[]")) }.getOrDefault(JSONArray())
+    return (0 until json.length()).associate {
+        json.getJSONObject(it).let { o -> (o.getInt("n") to o.optBoolean("s")) to o.optString("c") }
+    }
+}
+
 /** Builds the screen data from the saved records only: no network, so it is instant and works offline. */
 internal fun buildHub(context: Context): Hub {
     val prefs = context.getSharedPreferences("ranobedb", Context.MODE_PRIVATE)
@@ -173,16 +181,15 @@ internal fun buildHub(context: Context): Hub {
         val series = RanobeStore.get(context, "s2:$seriesId") ?: return@mapNotNull null
         val lang = prefs.getString("lang:$name", "en") ?: "en"
         val offset = prefs.getInt("offset:$name", 0)
-        val ownedJson = runCatching { JSONArray(prefs.getString("owned:$name", "[]")) }.getOrDefault(JSONArray())
-        val ownedCovers = (0 until ownedJson.length()).associate { ownedJson.getJSONObject(it).let { o -> o.getInt("n") to o.optString("c") } }
-        val all = parseVolumes(series.getJSONArray("books"))
-        val volumes = all.filter { it.special == isSpecialName(name) }.ifEmpty { all }.map { v ->
-            val owned = ownedCovers.containsKey(v.number - offset)
+        val ownedCovers = ownedVolumes(prefs, name)
+        val volumes = volumesFor(name, parseVolumes(series.getJSONArray("books"))).map { v ->
+            val key = localNumberOf(name, v, offset) to (v.special && !isSpecialName(name))
+            val owned = ownedCovers.containsKey(key)
             val book = if (owned) null else RanobeStore.get(context, "b${v.id}")
             VolumeInfo(
-                v.number, v.id, v.title, ownedCovers[v.number - offset]?.ifEmpty { null },
+                v.number, v.id, v.title, ownedCovers[key]?.ifEmpty { null },
                 book?.optString("cover")?.ifEmpty { null }?.let { "https://images.ranobedb.org/$it" },
-                owned, book?.optJSONObject("dates")?.optInt(lang, 0) ?: 0,
+                owned, book?.optJSONObject("dates")?.optInt(lang, 0) ?: 0, v.special,
             )
         }
         fun strings(key: String) = series.getJSONArray(key).let { a -> (0 until a.length()).map { a.getString(it) } }

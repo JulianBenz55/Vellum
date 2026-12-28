@@ -687,6 +687,7 @@ internal fun UnifiedShelfPage(
                 footerBooks = if (selectedShelf?.id == SMART_SERIES_ID) emptyList() else selectedShelf?.directBooks.orEmpty(),
                 header = authorHeader,
                 statusByShelf = statusByShelf,
+                coversOpenBooks = !isAuthorView,
             )
 
             ShelvesMode.COLLECTION -> ShelfCollectionScreen(

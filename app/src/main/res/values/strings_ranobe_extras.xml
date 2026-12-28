@@ -6,10 +6,6 @@
     <string name="ranobe_account_signed_in">Signed in as %1$s</string>
     <string name="ranobe_account_remove">Remove token</string>
     <string name="ranobe_notify">Notify about new volumes and status changes</string>
-    <string name="ranobe_suggest">Suggest series</string>
-    <string name="ranobe_suggest_none">No new suggestions</string>
-    <string name="ranobe_confirm">Confirm</string>
-    <string name="ranobe_skip">Skip</string>
     <string name="ranobe_read">Read</string>
     <string name="ranobe_release_date">Release: %1$s</string>
     <string name="ranobe_date_unknown">Release date unknown</string>

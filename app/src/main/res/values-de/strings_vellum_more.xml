@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ranobe_more">Mehr Optionen</string>
+    <string name="ranobe_less">Weniger Optionen</string>
+    <string name="ranobe_shift_title">Bände passen nicht?</string>
+    <string name="ranobe_shift_hint">Die Liste zeigt, welches deiner Bücher zu welchem Band auf RanobeDB gehört. Ist alles um eins verrutscht, verschiebe die Nummern.</string>
+    <string name="ranobe_shift_value">Verschiebung: %1$d</string>
+    <string name="novel_progress_next">Bis Kapitel %1$d geladen · die nächsten %2$d sind ausgewählt</string>
+    <string name="novel_progress_complete">Bis Kapitel %1$d geladen · keine neuen Kapitel</string>
+</resources>

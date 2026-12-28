@@ -29,7 +29,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -44,7 +43,6 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.aryan.reader.R
 import com.aryan.reader.data.RecentFileItem
-import java.net.URLEncoder
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.CancellationException
@@ -63,28 +61,22 @@ internal fun ranobeStatusLabel(status: String): Int? = when (status) {
 }
 
 /** Das eigene Buch zu einem Band, mit derselben Zählung wie RanobeSnapshot. */
-internal fun ownedBook(prefs: SharedPreferences, library: List<RecentFileItem>, series: String, number: Int): RecentFileItem? {
-    val offset = prefs.getInt("offset:$series", 0)
-    return library.filter { it.seriesName?.trim() == series }
-        .sortedBy { it.seriesIndex ?: Double.MAX_VALUE }
-        .withIndex()
-        .firstOrNull { (i, book) -> (book.seriesIndex?.toInt() ?: (i + 1)) == number - offset }
-        ?.value
+internal fun ownedBook(prefs: SharedPreferences, library: List<RecentFileItem>, series: String, volume: VolumeInfo): RecentFileItem? {
+    val special = volume.special && !isSpecialName(series)
+    val offset = if (volume.special == isSpecialName(series)) prefs.getInt("offset:$series", 0) else 0
+    return localVolumes(series, library.filter { it.seriesName?.trim() == series })
+        .firstOrNull { it.special == special && it.number == volume.number - offset }
+        ?.book
 }
 
-private class Suggestion(val local: String, val id: Int, val title: String)
-
-private fun normalized(text: String) = text.lowercase().filter { it.isLetterOrDigit() }
-
 @Composable
-internal fun RanobeAccountPage(prefs: SharedPreferences, library: List<RecentFileItem>, onLinked: () -> Unit) {
+internal fun RanobeAccountPage(prefs: SharedPreferences) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var token by remember { mutableStateOf(prefs.getString("token", "").orEmpty()) }
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var notify by remember { mutableStateOf(prefs.getBoolean("notify", false)) }
-    var suggestions by remember { mutableStateOf(emptyList<Suggestion>()) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         notify = granted
         prefs.edit().putBoolean("notify", granted).apply()
@@ -126,48 +118,6 @@ internal fun RanobeAccountPage(prefs: SharedPreferences, library: List<RecentFil
                             if (on && missing) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
                             else { notify = on; prefs.edit().putBoolean("notify", on).apply() }
                         })
-                    }
-                }
-            }
-        }
-        item(key = "suggest") {
-            FilledTonalButton(enabled = !busy && token.isNotBlank(), modifier = Modifier.fillMaxWidth(), onClick = {
-                task {
-                    val linked = linkedSeries(prefs).map { it.first }.toSet()
-                    val skipped = prefs.getStringSet("skipped", emptySet()).orEmpty()
-                    val open = library.mapNotNull { it.seriesName?.trim()?.takeIf(String::isNotEmpty) }.distinct()
-                        .filter { it !in linked && it !in skipped }.take(10)
-                    suggestions = emptyList()
-                    message = ""
-                    for (name in open) {
-                        val found = call(token, "/series?q=" + URLEncoder.encode(name, "UTF-8")).getJSONArray("series")
-                        val all = (0 until found.length()).map { found.getJSONObject(it) }
-                        val best = all.firstOrNull { o -> listOf("title", "romaji").any { normalized(o.optString(it)) == normalized(name) } }
-                            ?: all.firstOrNull() ?: continue
-                        suggestions = suggestions + Suggestion(name, best.getInt("id"), best.optString("title"))
-                    }
-                    if (suggestions.isEmpty()) message = context.getString(R.string.ranobe_suggest_none)
-                }
-            }) { Text(stringResource(R.string.ranobe_suggest)) }
-        }
-        items(suggestions, key = { it.local }) { s ->
-            ElevatedCard(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth().animateItem()) {
-                Column(Modifier.padding(16.dp)) {
-                    Text(s.local, style = MaterialTheme.typography.titleMedium)
-                    Text("→ ${s.title}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton({
-                            prefs.edit().putStringSet("skipped", prefs.getStringSet("skipped", emptySet()).orEmpty() + s.local).apply()
-                            suggestions = suggestions - s
-                        }) { Text(stringResource(R.string.ranobe_skip)) }
-                        Button({
-                            // Automatisches Senden bleibt aus: ein Vorschlag soll nichts auf der Seite überschreiben.
-                            prefs.edit().putString("title:${s.local}", s.title).putInt("series:${s.local}", s.id).commit()
-                            RanobeSnapshot.saveSeries(context, s.local, library.filter { it.seriesName?.trim() == s.local })
-                            schedule(context)
-                            suggestions = suggestions - s
-                            onLinked()
-                        }) { Text(stringResource(R.string.ranobe_confirm)) }
                     }
                 }
             }

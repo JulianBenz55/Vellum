@@ -90,9 +90,11 @@ internal object RanobeAutoSync {
         if (name.isEmpty() || seriesId == 0 || token.isBlank() || !prefs.getBoolean("auto:$name", false)) return
         scope.launch {
             val result = try {
-                val number = book.seriesIndex?.toInt() ?: error(context.getString(R.string.ranobe_volume_no_number))
+                val special = isSpecialBook(name, book)
+                val number = (if (special) volumeNumber.find(book.title ?: book.displayName)?.groupValues?.get(1)?.toIntOrNull() else null)
+                    ?: book.seriesIndex?.toInt() ?: error(context.getString(R.string.ranobe_volume_no_number))
                 val books = parseVolumes(call(token, "/series/$seriesId").getJSONObject("series").getJSONArray("books"))
-                val remote = matchVolume(books, name, number, prefs.getInt("offset:$name", 0)) ?: error(context.getString(R.string.ranobe_volume_not_found, number))
+                val remote = matchVolume(books, name, number, prefs.getInt("offset:$name", 0), special) ?: error(context.getString(R.string.ranobe_volume_not_found, number))
                 call(token, "/user/book/${remote.id}", entry("Finished", bookStars(book.bookId)?.toDouble()))
                 context.getString(R.string.ranobe_sent_volume, number)
             } catch (e: CancellationException) {
