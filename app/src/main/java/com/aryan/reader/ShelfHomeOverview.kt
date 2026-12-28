@@ -17,6 +17,8 @@
  */
 package com.aryan.reader
 
+import com.aryan.reader.shared.ui.FinishedCheck
+import com.aryan.reader.shared.ui.ReadingBar
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -346,6 +348,7 @@ internal fun SeriesTile(shelf: Shelf, onClick: () -> Unit, modifier: Modifier = 
         }
     }
     val finished = shelf.books.count { it.volumeState() == VolumeState.FINISHED }
+    val seriesPercent = seriesCoverPercent(shelf.books)
     Column(
         modifier = modifier
             .width(108.dp * f)
@@ -370,6 +373,18 @@ internal fun SeriesTile(shelf: Shelf, onClick: () -> Unit, modifier: Modifier = 
                         .clip(RoundedCornerShape(5.dp)),
                 )
             }
+            if (seriesPercent == 100) {
+                // Sits on the front cover and follows it while the stack fans out.
+                Box(
+                    Modifier
+                        .graphicsLayer { translationX = 14.dp.toPx() * f * (covers.size - 1) * spread.value }
+                        .width(58.dp * f)
+                        .height(87.dp * f),
+                ) { FinishedCheck(Modifier.align(Alignment.BottomEnd).padding(4.dp)) }
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(4.dp)) {
+            if (seriesPercent != null && seriesPercent < 100) ReadingBar(seriesPercent)
         }
         TileLabels(
             title = shelf.name,

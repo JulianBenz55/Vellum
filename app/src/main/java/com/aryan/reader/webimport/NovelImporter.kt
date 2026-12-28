@@ -79,6 +79,7 @@ internal object NovelImporter {
     private const val MAX_PAGE_BYTES = 8L * 1024 * 1024
     private const val MAX_COVER_BYTES = 5L * 1024 * 1024
     private const val CHAPTER_CONCURRENCY = 6
+    private const val NATIVE_CHAPTER_CONCURRENCY = 8
 
     /** Below this many characters the "chapter" is a JS-challenge stub or an extraction miss. */
     private const val CHAPTER_QUALITY_FLOOR = 100
@@ -116,6 +117,7 @@ internal object NovelImporter {
                 timeoutMs = PAGE_FETCH_TIMEOUT_MS,
                 headers = BrowserHeaders.pageNavigate(sessionUserAgent),
                 browserSession = true,
+                native = true,
                 allowUrl = NovelUrlGuard::assertAllowed,
             )
         } catch (e: CancellationException) {
@@ -509,7 +511,8 @@ internal object NovelImporter {
         onProgress(0, total)
 
         coroutineScope {
-            repeat(minOf(CHAPTER_CONCURRENCY, total)) {
+            val workers = if (NativeFetch.available) NATIVE_CHAPTER_CONCURRENCY else CHAPTER_CONCURRENCY
+            repeat(minOf(workers, total)) {
                 launch {
                     while (true) {
                         ensureActive()

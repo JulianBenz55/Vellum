@@ -17,6 +17,7 @@
  */
 package com.aryan.reader.shared.ui
 
+import androidx.compose.ui.unit.Dp
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -466,7 +467,7 @@ private const val FinishedFromPercent = 100
 
 /** Fortschrittsbalken, der beim Erscheinen federnd voll läuft. */
 @Composable
-private fun ReadingBar(percent: Int) {
+fun ReadingBar(percent: Int, modifier: Modifier = Modifier) {
     var started by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { started = true }
     val progress by animateFloatAsState(
@@ -476,14 +477,14 @@ private fun ReadingBar(percent: Int) {
     )
     LinearProgressIndicator(
         progress = { progress },
-        modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
+        modifier = modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
         trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
     )
 }
 
 /** Haken unten rechts, der federnd aufploppt. */
 @Composable
-private fun FinishedCheck(modifier: Modifier) {
+fun FinishedCheck(modifier: Modifier, size: Dp = 22.dp) {
     var started by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { started = true }
     val pop by animateFloatAsState(
@@ -501,7 +502,7 @@ private fun FinishedCheck(modifier: Modifier) {
                 scaleY = pop
                 rotationZ = (1f - pop) * -120f
             }
-            .size(22.dp)
+            .size(size)
             .background(MaterialTheme.colorScheme.primary, CircleShape)
             .padding(3.dp),
     )

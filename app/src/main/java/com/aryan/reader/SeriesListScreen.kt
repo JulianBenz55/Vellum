@@ -17,6 +17,8 @@
  */
 package com.aryan.reader
 
+import com.aryan.reader.shared.ui.FinishedCheck
+import com.aryan.reader.shared.ui.ReadingBar
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -268,6 +270,8 @@ private fun SeriesBanner(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (featured != null) {
+                    val seriesPercent = seriesCoverPercent(volumes)
+                    Column(Modifier.width(116.dp)) {
                     Box(
                         Modifier
                             .width(116.dp)
@@ -277,6 +281,9 @@ private fun SeriesBanner(
                             .pressableTile(onClick = { onCoverClick(featured) }, shape = RoundedCornerShape(12.dp)),
                     ) {
                         ThemedBookCover(item = featured, contentDescription = null, modifier = Modifier.fillMaxSize())
+                        if (seriesPercent == 100) FinishedCheck(Modifier.align(Alignment.BottomEnd).padding(6.dp))
+                    }
+                    if (seriesPercent != null && seriesPercent < 100) ReadingBar(seriesPercent, Modifier.padding(top = 6.dp))
                     }
                 }
                 Column(Modifier.padding(start = 12.dp).weight(1f)) {
@@ -417,6 +424,8 @@ internal fun StatusPill(text: String, modifier: Modifier = Modifier) {
 @Composable
 private fun MiniCover(book: RecentFileItem, onClick: () -> Unit) {
     val shape = RoundedCornerShape(8.dp)
+    val percent = book.coverPercent()
+    Column(Modifier.width(52.dp)) {
     Box(
         Modifier
             .width(52.dp)
@@ -431,6 +440,7 @@ private fun MiniCover(book: RecentFileItem, onClick: () -> Unit) {
             modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (book.volumeState() == VolumeState.FINISHED) 0.6f else 1f },
         )
         StarBadge(book.bookId, Modifier.align(Alignment.BottomStart))
+        if (percent == 100) FinishedCheck(Modifier.align(Alignment.BottomEnd).padding(3.dp), size = 16.dp)
         formatVolumeNumberOrNull(book.seriesIndex)?.let {
             Text(
                 text = it,
@@ -444,6 +454,10 @@ private fun MiniCover(book: RecentFileItem, onClick: () -> Unit) {
                     .padding(horizontal = 5.dp, vertical = 1.dp),
             )
         }
+    }
+    Box(Modifier.fillMaxWidth().padding(top = 3.dp).height(4.dp)) {
+        if (percent != null && percent < 100) ReadingBar(percent)
+    }
     }
 }
 

@@ -63,6 +63,7 @@ internal object HttpFetcher {
         accept: String = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         headers: Map<String, String> = emptyMap(),
         browserSession: Boolean = false,
+        native: Boolean = false,
         allowUrl: (String) -> Unit = {},
     ): FetchResult {
         var current = url
@@ -70,6 +71,17 @@ internal object HttpFetcher {
         for (hop in 0..MAX_REDIRECTS) {
             currentCoroutineContext().ensureActive()
             allowUrl(current)
+            if (native && NativeFetch.available) {
+                val response = nativeHop(current, accept, requestHeaders, browserSession, maxBytes, timeoutMs)
+                if (response != null) {
+                    if (response.status in 300..399) {
+                        current = redirectTarget(current, response.location, requestHeaders)
+                        continue
+                    }
+                    if (response.status !in 200..299) throw HttpStatusException(response.status)
+                    return FetchResult(response.body, response.contentType, current)
+                }
+            }
             val connection = URL(current).openConnection() as HttpURLConnection
             try {
                 connection.instanceFollowRedirects = false
@@ -90,15 +102,7 @@ internal object HttpFetcher {
                 val code = connection.responseCode
                 if (browserSession) storeCookies(current, connection)
                 if (code in 300..399) {
-                    val location = connection.getHeaderField("Location")
-                        ?: throw IOException("Redirect without target")
-                    val next = URL(URL(current), location).toString()
-                    if (current.startsWith("https://", ignoreCase = true) && !next.startsWith("https://", ignoreCase = true)) {
-                        throw IOException("Insecure redirect")
-                    }
-                    // A cross-origin hop must not learn which page led to it.
-                    if (!sameOrigin(current, next)) requestHeaders.keys.removeAll { it.equals("referer", ignoreCase = true) }
-                    current = next
+                    current = redirectTarget(current, connection.getHeaderField("Location"), requestHeaders)
                     continue
                 }
                 if (code !in 200..299) throw HttpStatusException(code)
@@ -121,6 +125,57 @@ internal object HttpFetcher {
             }
         }
         throw IOException("Too many redirects")
+    }
+
+    private fun redirectTarget(current: String, location: String?, headers: MutableMap<String, String>): String {
+        if (location == null) throw IOException("Redirect without target")
+        val next = URL(URL(current), location).toString()
+        if (current.startsWith("https://", ignoreCase = true) && !next.startsWith("https://", ignoreCase = true)) {
+            throw IOException("Insecure redirect")
+        }
+        // A cross-origin hop must not learn which page led to it.
+        if (!sameOrigin(current, next)) headers.keys.removeAll { it.equals("referer", ignoreCase = true) }
+        return next
+    }
+
+    /**
+     * One hop through Rust. `null` = let Android's own stack try this hop: on a transport error, or
+     * on 403/503, because bot filters may treat the two TLS clients differently.
+     */
+    private fun nativeHop(
+        url: String,
+        accept: String,
+        extra: Map<String, String>,
+        browserSession: Boolean,
+        maxBytes: Long,
+        timeoutMs: Int,
+    ): NativeFetch.Response? {
+        val headers = java.util.TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER)
+        headers["User-Agent"] = USER_AGENT
+        headers["Accept"] = accept
+        headers["Accept-Language"] = "en-US,en;q=0.9,de;q=0.8"
+        headers.putAll(extra)
+        if (browserSession) {
+            val cookies = try { CookieManager.getInstance().getCookie(url) } catch (e: Exception) { null }
+            if (!cookies.isNullOrEmpty()) headers["Cookie"] = cookies
+        }
+        val response = try {
+            NativeFetch.get(url, headers, maxBytes, timeoutMs)
+        } catch (e: java.net.SocketTimeoutException) {
+            throw e
+        } catch (e: IOException) {
+            return null
+        }
+        if (browserSession && response.cookies.isNotEmpty()) {
+            try {
+                val manager = CookieManager.getInstance()
+                response.cookies.forEach { manager.setCookie(url, it) }
+                manager.flush()
+            } catch (e: Exception) {
+                // Never fail the fetch over cookies.
+            }
+        }
+        return response.takeUnless { it.status == 403 || it.status == 503 }
     }
 
     private fun storeCookies(url: String, connection: HttpURLConnection) {

@@ -213,6 +213,11 @@ jobs:
           echo "Kotlin daemon heap: 2 GB"
           echo "Workers: 1"
 
+      # 7b. Rust-Bibliothek für den Webnovel-Abruf bauen
+      - name: Build Rust library
+        shell: bash
+        run: bash scripts/build-rust.sh
+
       # 8. OSS Offline Release APK bauen
       - name: Build OSS Release APK
         shell: bash

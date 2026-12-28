@@ -17,6 +17,8 @@
  */
 package com.aryan.reader
 
+import com.aryan.reader.shared.ui.FinishedCheck
+import com.aryan.reader.shared.ui.ReadingBar
 import android.os.SystemClock
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
@@ -435,6 +437,9 @@ private fun SeriesHero(
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp)) {
             Row {
                 if (cover != null) {
+                    val seriesPercent = seriesCoverPercent(volumes)
+                    Column(Modifier.width(104.dp)) {
+                        Box {
                     Crossfade(
                         targetState = cover.bookId,
                         modifier = Modifier
@@ -447,6 +452,10 @@ private fun SeriesHero(
                     ) { id ->
                         val item = volumes.firstOrNull { it.bookId == id } ?: cover
                         ThemedBookCover(item = item, contentDescription = null, modifier = Modifier.fillMaxSize())
+                    }
+                            if (seriesPercent == 100) FinishedCheck(Modifier.align(Alignment.BottomEnd).padding(6.dp))
+                        }
+                        if (seriesPercent != null && seriesPercent < 100) ReadingBar(seriesPercent, Modifier.padding(top = 6.dp))
                     }
                 }
                 Column(Modifier.padding(start = 16.dp).weight(1f)) {
@@ -641,10 +650,6 @@ private fun VolumeRow(
         animationSpec = tween(350),
         label = "rowBg",
     )
-    val progress = remember { Animatable(0f) }
-    LaunchedEffect(book.percentRead()) {
-        progress.animateTo(book.percentRead() / 100f, tween(700, easing = FastOutSlowInEasing))
-    }
     val shape = RoundedCornerShape(14.dp)
     Row(
         modifier = modifier
@@ -655,14 +660,12 @@ private fun VolumeRow(
             .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ThemedBookCover(
-            item = book,
-            contentDescription = null,
-            modifier = Modifier
-                .width(52.dp)
-                .aspectRatio(2f / 3f)
-                .clip(RoundedCornerShape(6.dp)),
-        )
+        Box(Modifier.width(52.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp))) {
+            ThemedBookCover(item = book, contentDescription = null, modifier = Modifier.fillMaxSize())
+            if (state == VolumeState.FINISHED) {
+                FinishedCheck(Modifier.align(Alignment.BottomEnd).padding(3.dp), size = 18.dp)
+            }
+        }
         Column(Modifier.padding(start = 14.dp).weight(1f)) {
             formatVolume(book.seriesIndex)?.let {
                 Text(
@@ -691,11 +694,7 @@ private fun VolumeRow(
                 }
 
                 VolumeState.READING -> Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    LinearProgressIndicator(
-                        progress = { progress.value },
-                        modifier = Modifier.weight(1f).height(4.dp).clip(CircleShape),
-                        trackColor = scheme.surfaceContainerHighest,
-                    )
+                    ReadingBar(book.coverPercent() ?: 0, Modifier.weight(1f))
                 }
 
                 VolumeState.UNREAD -> Unit
@@ -753,10 +752,6 @@ private fun VolumeTile(
         animationSpec = tween(350),
         label = "tileBg",
     )
-    val progress = remember { Animatable(0f) }
-    LaunchedEffect(book.percentRead()) {
-        progress.animateTo(book.percentRead() / 100f, tween(700, easing = FastOutSlowInEasing))
-    }
     val shape = RoundedCornerShape(14.dp)
     Column(
         modifier = modifier
@@ -787,25 +782,11 @@ private fun VolumeTile(
             }
             com.aryan.reader.StarBadge(book.bookId, Modifier.align(Alignment.BottomStart).padding(3.dp))
             if (book.volumeState() == VolumeState.FINISHED) {
-                Icon(
-                    Icons.Default.Check,
-                    contentDescription = stringResource(R.string.sv_read),
-                    tint = scheme.onPrimary,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(6.dp)
-                        .size(22.dp)
-                        .background(scheme.primary, CircleShape)
-                        .padding(3.dp),
-                )
+                FinishedCheck(Modifier.align(Alignment.BottomEnd).padding(6.dp))
             }
         }
         if (book.volumeState() == VolumeState.READING) {
-            LinearProgressIndicator(
-                progress = { progress.value },
-                modifier = Modifier.padding(top = 8.dp).fillMaxWidth().height(4.dp).clip(CircleShape),
-                trackColor = scheme.surfaceContainerHighest,
-            )
+            ReadingBar(book.coverPercent() ?: 0, Modifier.padding(top = 8.dp))
         }
         Text(
             text = book.shownTitle(),

@@ -110,3 +110,6 @@
 -keepclasseswithmembers class com.aryan.reader.shared.docparse.Md4cJni {
     native <methods>;
 }
+
+# Rust fetcher (rust/vellumfetch): the JNI symbol must match.
+-keep class com.aryan.reader.webimport.NativeFetch { native <methods>; }
