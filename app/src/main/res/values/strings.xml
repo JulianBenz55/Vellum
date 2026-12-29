@@ -3475,4 +3475,14 @@
     <string name="web_sources_next_chip">Next: %1$d</string>
     <string name="web_sources_name">Name</string>
     <string name="ranobe_queued">Volume %1$d is waiting to be sent</string>
+    <string name="drawer_open_menu">Open menu</string>
+    <string name="opds_address_hint">Catalog address</string>
+    <string name="opds_hint_toggle">Show help</string>
+    <string name="opds_hint">A catalog (OPDS) is an online library. Enter its address to browse and download books.</string>
+    <string name="opds_paste">Paste</string>
+    <string name="opds_quick_add">Save catalog</string>
+    <string name="opds_more">More</string>
+    <string name="opds_copy_link">Copy link</string>
+    <string name="opds_saved_catalogs">Saved catalogs (%1$d)</string>
+    <string name="folders_saved">Your folders (%1$d)</string>
 </resources>

@@ -17,6 +17,19 @@
  */
 package com.aryan.reader.shared.ui
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Surface
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,22 +45,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Cloud
-import androidx.compose.material.icons.filled.FolderSpecial
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -55,8 +63,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -142,88 +148,71 @@ fun SharedAndroidFolderSyncScreen(
     var disablingFolder by remember { mutableStateOf<SyncedFolder?>(null) }
     val hasEnabledFolders = folders.any { it.localSyncEnabled && !it.isCloudPlaceholder }
     val canAddFolder = folders.count { !it.isAppManaged && !it.isCloudPlaceholder } < 10
-    Scaffold(
-        modifier = modifier,
-        floatingActionButton = {
-            if (canAddFolder) {
-                ExtendedFloatingActionButton(
-                    text = { Text(strings.addFolder) },
-                    icon = { Icon(Icons.Default.Add, strings.addDescription) },
-                    onClick = onAddFolder,
-                )
-            }
-        },
-    ) { padding ->
-        Column(
-            Modifier.fillMaxSize().padding(padding).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(
+            modifier = Modifier.widthIn(max = 600.dp).fillMaxSize(),
+            contentPadding = PaddingValues(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (folders.isNotEmpty()) {
-                if (isProUser && onCloudFolderSettingsClick != null) {
-                    OutlinedButton(
-                        onClick = { onCloudFolderSettingsClick() },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.small,
-                    ) {
-                        Icon(Icons.Default.Cloud, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(strings.cloudSettings)
-                    }
+            item(key = "hero") {
+                SharedEntrance(0) {
+                    SharedFolderHero(
+                        hasFolders = folders.isNotEmpty(),
+                        bookCount = folders.sumOf { statsByFolderUri[it.uriString]?.totalBooks ?: 0 },
+                        canAddFolder = canAddFolder,
+                        isLoading = isLoading,
+                        hasEnabledFolders = hasEnabledFolders,
+                        strings = strings,
+                        onAddFolder = onAddFolder,
+                        onScanAll = onScanAll,
+                        onSyncMetadata = onSyncMetadata,
+                        syncIcon = syncIcon,
+                        onCloudSettings = onCloudFolderSettingsClick.takeIf { isProUser },
+                    )
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    FilledTonalButton(
-                        onClick = onScanAll,
-                        enabled = !isLoading && hasEnabledFolders,
-                        modifier = Modifier.weight(1f),
-                        shape = MaterialTheme.shapes.small,
-                    ) {
-                        if (isLoading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        else Icon(Icons.Default.Search, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (isLoading) strings.scanning else strings.scanAll)
-                    }
-                    OutlinedButton(
-                        onClick = onSyncMetadata,
-                        enabled = !isLoading && hasEnabledFolders,
-                        modifier = Modifier.weight(1f),
-                        shape = MaterialTheme.shapes.small,
-                    ) {
-                        syncIcon()
-                        Spacer(Modifier.width(8.dp))
-                        Text(strings.syncMetadata)
+            }
+            if (folders.isEmpty()) {
+                item(key = "empty") {
+                    SharedEntrance(1) {
+                        Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(strings.emptyTitle, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                            Text(
+                                strings.emptyMessage,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                        }
                     }
                 }
             } else {
-                SharedMobileEmptyLibrary(
-                    title = strings.emptyTitle,
-                    message = strings.emptyMessage,
-                    actionLabel = strings.selectFolder,
-                    onAction = onAddFolder,
-                    secondaryActionLabel = if (isProUser && onCloudFolderSettingsClick != null) strings.cloudSettings else null,
-                    onSecondaryAction = { onCloudFolderSettingsClick?.invoke() },
-                    modifier = Modifier.fillMaxSize(),
-                )
+                item(key = "title") {
+                    SharedListTitle(readerString("folders_saved", "Your folders (%1\$d)", folders.size))
+                }
             }
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 80.dp)) {
-                items(folders, key = { it.uriString }) { folder ->
-                    SharedAndroidFolderCard(
-                        folder = folder,
-                        stats = statsByFolderUri[folder.uriString] ?: SharedAndroidFolderStats(),
-                        strings = strings,
-                        lastScanText = if (folder.lastScanTime == 0L) strings.never else formatLastScan(folder.lastScanTime),
-                        cloudStatus = cloudFolderStatus(
+            itemsIndexed(folders, key = { _, it -> it.uriString }) { index, folder ->
+                Box(Modifier.animateItem()) {
+                    SharedEntrance(index + 1) {
+                        SharedAndroidFolderCard(
                             folder = folder,
-                            selection = cloudFolderSelection,
-                            cloudSyncEnabled = cloudSyncEnabled,
-                            isProUser = isProUser,
+                            stats = statsByFolderUri[folder.uriString] ?: SharedAndroidFolderStats(),
                             strings = strings,
-                        ),
-                        onRemove = { onRemoveFolder(folder) },
-                        onToggle = { if (folder.localSyncEnabled) disablingFolder = folder else onLocalSyncChange(folder, true, false) },
-                        onEdit = { editingFolder = folder },
-                        onOpenCloudSettings = onCloudFolderSettingsClick,
-                        onOpenIncomingCloudFolder = onOpenIncomingCloudFolder,
-                    )
+                            lastScanText = if (folder.lastScanTime == 0L) strings.never else formatLastScan(folder.lastScanTime),
+                            cloudStatus = cloudFolderStatus(
+                                folder = folder,
+                                selection = cloudFolderSelection,
+                                cloudSyncEnabled = cloudSyncEnabled,
+                                isProUser = isProUser,
+                                strings = strings,
+                            ),
+                            onRemove = { onRemoveFolder(folder) },
+                            onToggle = { if (folder.localSyncEnabled) disablingFolder = folder else onLocalSyncChange(folder, true, false) },
+                            onEdit = { editingFolder = folder },
+                            onOpenCloudSettings = onCloudFolderSettingsClick,
+                            onOpenIncomingCloudFolder = onOpenIncomingCloudFolder,
+                        )
+                    }
                 }
             }
         }
@@ -259,6 +248,59 @@ fun SharedAndroidFolderSyncScreen(
     }
 }
 
+/** Top of the folder area, like the "From web browser" page: orb, main action, then the actions for all folders. */
+@Composable
+private fun SharedFolderHero(
+    hasFolders: Boolean,
+    bookCount: Int,
+    canAddFolder: Boolean,
+    isLoading: Boolean,
+    hasEnabledFolders: Boolean,
+    strings: SharedAndroidFolderSyncStrings,
+    onAddFolder: () -> Unit,
+    onScanAll: () -> Unit,
+    onSyncMetadata: () -> Unit,
+    syncIcon: @Composable () -> Unit,
+    onCloudSettings: (() -> Unit)?,
+) {
+    val shownBooks by animateIntAsState(bookCount, tween(900), label = "folderBooks")
+    SharedHeroCard {
+        SharedFloatingOrb(Icons.Default.FolderOpen)
+        if (hasFolders) {
+            Text("${strings.booksCount}: $shownBooks", style = MaterialTheme.typography.titleMedium)
+        }
+        AnimatedVisibility(isLoading) {
+            LinearProgressIndicator(Modifier.fillMaxWidth().clip(CircleShape))
+        }
+        if (canAddFolder) {
+            Button(onClick = onAddFolder, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.Add, strings.addDescription, Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(strings.addFolder, maxLines = 1)
+            }
+        }
+        if (hasFolders) {
+            FilledTonalButton(onClick = onScanAll, enabled = !isLoading && hasEnabledFolders, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.Search, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(if (isLoading) strings.scanning else strings.scanAll, maxLines = 1)
+            }
+            FilledTonalButton(onClick = onSyncMetadata, enabled = !isLoading && hasEnabledFolders, modifier = Modifier.fillMaxWidth()) {
+                syncIcon()
+                Spacer(Modifier.width(8.dp))
+                Text(strings.syncMetadata, maxLines = 1)
+            }
+        }
+        if (onCloudSettings != null) {
+            TextButton(onClick = onCloudSettings) {
+                Icon(Icons.Default.Cloud, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(strings.cloudSettings)
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SharedAndroidFolderCard(
@@ -274,17 +316,18 @@ private fun SharedAndroidFolderCard(
     onOpenIncomingCloudFolder: ((String) -> Unit)?,
 ) {
     var showMenu by remember { mutableStateOf(false) }
-    ElevatedCard(
-        Modifier.fillMaxWidth(),
-        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+    Surface(
+        modifier = Modifier.fillMaxWidth().animateContentSize(),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
-        Column(Modifier.padding(16.dp)) {
+        Column(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 12.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Default.FolderSpecial, null, tint = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(12.dp))
+                    SharedSiteTile(folder.name)
+                    Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(folder.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(folder.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (folder.isCloudPlaceholder) {
                             Text(
                                 "Choose where to keep this folder",
@@ -356,22 +399,21 @@ private fun SharedAndroidFolderCard(
                     }
                 }
             } else {
-                HorizontalDivider(Modifier.padding(vertical = 12.dp))
-                Row(Modifier.fillMaxWidth()) {
-                    Column(Modifier.weight(1f)) {
-                        Text(strings.lastSync, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
-                        Text(lastScanText, style = MaterialTheme.typography.bodySmall)
-                    }
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                        Text(strings.booksCount, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
-                        Text(stats.totalBooks.toString(), style = MaterialTheme.typography.bodyMedium)
-                    }
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Schedule, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "${strings.lastSync}: $lastScanText · ${strings.booksCount}: ${stats.totalBooks}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 if (stats.countsByType.isNotEmpty()) {
-                    Spacer(Modifier.height(12.dp))
-                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Spacer(Modifier.height(10.dp))
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         stats.countsByType.forEach { (type, count) ->
-                            AssistChip(onClick = {}, label = { Text(strings.filterCount(type, count)) })
+                            AssistChip(onClick = {}, label = { Text(strings.filterCount(type, count)) }, shape = CircleShape)
                         }
                     }
                 }

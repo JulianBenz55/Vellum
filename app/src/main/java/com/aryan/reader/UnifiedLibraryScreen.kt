@@ -1,5 +1,8 @@
 package com.aryan.reader
 
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.flow.map
 import android.app.Activity
 import android.content.ActivityNotFoundException
@@ -195,6 +198,30 @@ fun UnifiedLibraryScreen(
 
         else -> null
     }
+    // Settings, fonts, statistics and RanobeDB sit beside the library sections; null shows the library.
+    var page by rememberSaveable { mutableStateOf<LibraryPage?>(null) }
+    var pageParent by rememberSaveable { mutableStateOf<LibraryPage?>(null) }
+    fun openPage(target: LibraryPage, parent: LibraryPage? = null) {
+        viewModel.clearContextualAction()
+        pageParent = parent
+        page = target
+    }
+    fun openPageFromDrawer(target: LibraryPage) {
+        openPage(target)
+        scope.launch { drawerState.close() }
+    }
+    fun closePage() {
+        page = pageParent
+        pageParent = null
+    }
+    val requestedPage by LibraryPageRequests.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(requestedPage) {
+        requestedPage?.let {
+            openPage(it)
+            LibraryPageRequests.consume()
+        }
+    }
+    val openMenu: () -> Unit = { scope.launch { drawerState.open() } }
     var selectedShelfId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedTagId by rememberSaveable { mutableStateOf<String?>(null) }
     // An opened series playlist inside the open tag, and the dialogs that belong to series.
@@ -531,7 +558,9 @@ fun UnifiedLibraryScreen(
         }
     }
 
-    BackHandler(enabled = selectedItems.isNotEmpty() || selectedShelfId != null || inTagDetail || inTrackingSettings) {
+    // Registered before any area content, so an area's own back handling takes priority.
+    BackHandler(enabled = page != null) { closePage() }
+    BackHandler(enabled = page == null && (selectedItems.isNotEmpty() || selectedShelfId != null || inTagDetail || inTrackingSettings)) {
         if (selectedItems.isNotEmpty()) {
             viewModel.clearContextualAction()
         } else if (inTrackingSettings) {
@@ -548,6 +577,7 @@ fun UnifiedLibraryScreen(
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         ModalNavigationDrawer(
             drawerState = accountDrawerState,
+            gesturesEnabled = page == null || accountDrawerState.isOpen,
             drawerContent = {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     val accountContext = LocalContext.current
@@ -568,7 +598,7 @@ fun UnifiedLibraryScreen(
                         },
                         onFontsClick = {
                             scope.launch { accountDrawerState.close() }
-                            navController.navigateIfReady(com.aryan.reader.shared.ui.SharedMobileAppDestination.FONTS)
+                            openPage(LibraryPage.FONTS)
                         },
                         onAiSettingsClick = {
                             scope.launch { accountDrawerState.close() }
@@ -576,7 +606,7 @@ fun UnifiedLibraryScreen(
                         },
                         onSettingsClick = {
                             scope.launch { accountDrawerState.close() }
-                            navController.navigateIfReady(com.aryan.reader.shared.ui.SharedMobileAppDestination.SETTINGS)
+                            openPage(LibraryPage.SETTINGS)
                         },
                         onBackupClick = {
                             scope.launch { accountDrawerState.close() }
@@ -610,14 +640,15 @@ fun UnifiedLibraryScreen(
         drawerState = drawerState,
         drawerContent = {
             UnifiedLibraryDrawer(
-                onRanobeRead = viewModel::onRecentFileClicked,
-                currentSection = section,
+                currentSection = section.takeIf { page == null },
+                currentPage = page,
                 library = uiState.rawLibraryFiles,
                 tags = uiState.allTags,
                 tagCounts = tagCounts,
                 selectedTagId = selectedTagId,
-                seriesSelected = section == UnifiedLibrarySection.SHELVES && selectedShelfId == SMART_SERIES_ID,
+                seriesSelected = page == null && section == UnifiedLibrarySection.SHELVES && selectedShelfId == SMART_SERIES_ID,
                 onSeriesSelected = {
+                    page = null
                     shelfHistory.clear()
                     selectedShelfId = SMART_SERIES_ID
                     selectedTagId = null
@@ -628,6 +659,7 @@ fun UnifiedLibraryScreen(
                     }
                 },
                 onTagSelected = { tagId ->
+                    page = null
                     selectedShelfId = null
                     selectedTagId = tagId
                     showTrackingSettings = false
@@ -637,6 +669,7 @@ fun UnifiedLibraryScreen(
                     }
                 },
                 onSectionSelected = { destination ->
+                    page = null
                     selectedShelfId = null
                     selectedTagId = null
                     showTrackingSettings = false
@@ -649,25 +682,38 @@ fun UnifiedLibraryScreen(
                     scope.launch { drawerState.close() }
                     showThemeSheet = true
                 },
-                onSettingsClick = {
-                    scope.launch { drawerState.close() }
-                    navController.navigateIfReady(com.aryan.reader.shared.ui.SharedMobileAppDestination.SETTINGS)
-                },
-                onFontsClick = {
-                    scope.launch { drawerState.close() }
-                    navController.navigateIfReady(com.aryan.reader.shared.ui.SharedMobileAppDestination.FONTS)
-                },
+                onSettingsClick = { openPageFromDrawer(LibraryPage.SETTINGS) },
+                onFontsClick = { openPageFromDrawer(LibraryPage.FONTS) },
                 onAiSettingsClick = {
                     scope.launch { drawerState.close() }
                     navController.navigateIfReady(com.aryan.reader.shared.ui.SharedMobileAppDestination.AI_SETTINGS)
                 },
-                onReadingStatsClick = {
-                    scope.launch { drawerState.close() }
-                    navController.navigateIfReady(com.aryan.reader.shared.ui.SharedMobileAppDestination.READING_STATS)
-                },
+                onReadingStatsClick = { openPageFromDrawer(LibraryPage.STATS) },
+                onRanobeClick = { openPageFromDrawer(LibraryPage.RANOBE) },
             )
         }
     ) {
+        LibraryPageHost(
+            page = page,
+            pageContent = { shown ->
+                when (shown) {
+                    LibraryPage.SETTINGS -> SettingsScreen(
+                        viewModel = viewModel,
+                        navController = navController,
+                        onBackClick = ::closePage,
+                        onMenuClick = openMenu,
+                        onOpenFonts = { openPage(LibraryPage.FONTS, parent = LibraryPage.SETTINGS) },
+                    )
+                    LibraryPage.FONTS -> FontsScreen(viewModel = viewModel, onBackClick = ::closePage, onMenuClick = openMenu)
+                    LibraryPage.STATS -> com.aryan.reader.stats.ReadingStatsScreen(onBackClick = ::closePage, onMenuClick = openMenu)
+                    LibraryPage.RANOBE -> com.aryan.reader.ranobe.RanobeHubPage(
+                        library = uiState.rawLibraryFiles,
+                        onRead = viewModel::onRecentFileClicked,
+                        onMenuClick = openMenu,
+                    )
+                }
+            },
+        ) {
         com.aryan.reader.shared.ui.SharedAndroidUnifiedScaffold(
             modifier = Modifier
                 .fillMaxSize()
@@ -1096,7 +1142,7 @@ fun UnifiedLibraryScreen(
                       }
                     }
                 }
-                UnifiedLibrarySection.FOLDERS -> UnifiedFoldersSection(
+                UnifiedLibrarySection.FOLDERS -> AndroidSharedStrings { UnifiedFoldersSection(
                     modifier = Modifier.padding(padding),
                     folders = uiState.syncedFolders,
                     allRecentFiles = uiState.rawLibraryFiles,
@@ -1118,9 +1164,10 @@ fun UnifiedLibraryScreen(
                     onIncomingCloudFolder = if (canUseCloudFolderSync) {
                         { rootId -> viewModel.showIncomingCloudFolderPrompt(rootId) }
                     } else null,
-                )
+                ) }
                 UnifiedLibrarySection.CATALOGS -> if (true) {
                     Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+                        AndroidSharedStrings {
                         OpdsTab(
                             localLibraryFiles = uiState.rawLibraryFiles,
                             onBookDownloaded = { uri: Uri, title: String ->
@@ -1135,12 +1182,18 @@ fun UnifiedLibraryScreen(
                             onShowBanner = viewModel::showBanner,
                             syncedFolders = uiState.syncedFolders
                         )
+                        }
                     }
                 }
             }
             },
         )
+        }
             }
+        // Re-registered per area, so an open drawer closes before the area reacts to "back".
+        androidx.compose.runtime.key(page) {
+            BackHandler(enabled = drawerState.isOpen) { scope.launch { drawerState.close() } }
+        }
         }
     }
     }
@@ -1163,6 +1216,7 @@ fun UnifiedLibraryScreen(
             onDismiss = { showServerSheet = false },
             onOpenLibrary = { catalogId ->
                 showServerSheet = false
+                page = null
                 selectedShelfId = null
                 com.aryan.reader.server.ServerOpenRequests.request(catalogId)
                 viewModel.setUnifiedLibrarySection(UnifiedLibrarySection.CATALOGS.persistedValue)
@@ -1586,8 +1640,9 @@ fun UnifiedLibraryScreen(
 
 @Composable
 private fun UnifiedLibraryDrawer(
-    onRanobeRead: (RecentFileItem) -> Unit,
-    currentSection: UnifiedLibrarySection,
+    currentSection: UnifiedLibrarySection?,
+    currentPage: LibraryPage?,
+    onRanobeClick: () -> Unit,
     tags: List<com.aryan.reader.data.TagEntity>,
     tagCounts: Map<String, Int>,
     selectedTagId: String?,
@@ -1687,12 +1742,12 @@ private fun UnifiedLibraryDrawer(
                     MobileUnifiedLibraryDrawerDestination.FOLDERS -> UnifiedLibraryDestination(
                         stringResource(R.string.tab_folders),
                         currentSection == destination.section,
-                        { Icon(Icons.Default.Folder, null) },
+                        { Icon(Icons.Default.FolderOpen, null) },
                     ) { onSectionSelected(destination.section) }
                     MobileUnifiedLibraryDrawerDestination.CATALOGS -> UnifiedLibraryDestination(
                         stringResource(R.string.tab_catalogs),
                         currentSection == destination.section,
-                        { Icon(painterResource(R.drawable.cloud), null) },
+                        { Icon(Icons.Default.Explore, null) },
                     ) { onSectionSelected(destination.section) }
                 }
             }
@@ -1701,45 +1756,40 @@ private fun UnifiedLibraryDrawer(
             Text(stringResource(R.string.unified_library_appearance), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 28.dp, bottom = 8.dp))
             drawerModel.appearance.forEach { appearance ->
                 when (appearance) {
-                    MobileUnifiedLibraryDrawerAppearance.THEME -> NavigationDrawerItem(
-                        icon = { Icon(Icons.Default.Palette, null) },
-                        label = { Text(stringResource(R.string.app_theme_title)) },
-                        selected = false,
-                        onClick = onThemeClick,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+                    MobileUnifiedLibraryDrawerAppearance.THEME -> UnifiedLibraryDestination(
+                        stringResource(R.string.app_theme_title),
+                        false,
+                        { Icon(Icons.Default.Palette, null) },
+                        onThemeClick,
                     )
-                    MobileUnifiedLibraryDrawerAppearance.SETTINGS -> NavigationDrawerItem(
-                        icon = { Icon(Icons.Default.Settings, null) },
-                        label = { Text(stringResource(R.string.settings)) },
-                        selected = false,
-                        onClick = onSettingsClick,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+                    MobileUnifiedLibraryDrawerAppearance.SETTINGS -> UnifiedLibraryDestination(
+                        stringResource(R.string.settings),
+                        currentPage == LibraryPage.SETTINGS,
+                        { Icon(Icons.Default.Settings, null) },
+                        onSettingsClick,
                     )
-                    MobileUnifiedLibraryDrawerAppearance.FONTS -> NavigationDrawerItem(
-                        icon = { Icon(painterResource(R.drawable.fonts), null) },
-                        label = { Text(stringResource(R.string.drawer_custom_fonts)) },
-                        selected = false,
-                        onClick = onFontsClick,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+                    MobileUnifiedLibraryDrawerAppearance.FONTS -> UnifiedLibraryDestination(
+                        stringResource(R.string.drawer_custom_fonts),
+                        currentPage == LibraryPage.FONTS,
+                        { Icon(painterResource(R.drawable.fonts), null) },
+                        onFontsClick,
                     )
-                    MobileUnifiedLibraryDrawerAppearance.AI -> NavigationDrawerItem(
-                        icon = { Icon(painterResource(R.drawable.ai), null) },
-                        label = { Text(stringResource(R.string.ai_settings_title)) },
-                        selected = false,
-                        onClick = onAiSettingsClick,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+                    MobileUnifiedLibraryDrawerAppearance.AI -> UnifiedLibraryDestination(
+                        stringResource(R.string.ai_settings_title),
+                        false,
+                        { Icon(painterResource(R.drawable.ai), null) },
+                        onAiSettingsClick,
                     )
                 }
             }
 
-            NavigationDrawerItem(
-                icon = { Icon(com.aryan.reader.stats.ReadingStatsIcon, null) },
-                label = { Text(stringResource(R.string.stats_drawer_title)) },
-                selected = false,
-                onClick = onReadingStatsClick,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+            UnifiedLibraryDestination(
+                stringResource(R.string.stats_drawer_title),
+                currentPage == LibraryPage.STATS,
+                { Icon(com.aryan.reader.stats.ReadingStatsIcon, null) },
+                onReadingStatsClick,
             )
-            com.aryan.reader.ranobe.RanobeDrawerEntry(library, onRanobeRead)
+            com.aryan.reader.ranobe.RanobeDrawerEntry(library, currentPage == LibraryPage.RANOBE, onRanobeClick)
 
             Spacer(modifier = Modifier.height(16.dp))
             }
@@ -1754,9 +1804,15 @@ private fun UnifiedLibraryDestination(
     icon: @Composable () -> Unit,
     onClick: () -> Unit,
 ) {
+    // The icon of the current area pops up with a soft spring.
+    val iconScale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (selected) 1.18f else 1f,
+        animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 380f),
+        label = "drawerIcon",
+    )
     NavigationDrawerItem(
-        icon = icon,
-        label = { Text(label, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal) },
+        icon = { Box(Modifier.graphicsLayer { scaleX = iconScale; scaleY = iconScale }) { icon() } },
+        label = { Text(label, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal) },
         selected = selected,
         onClick = onClick,
         modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)

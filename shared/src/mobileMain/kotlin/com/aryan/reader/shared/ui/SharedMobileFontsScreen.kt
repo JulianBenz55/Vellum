@@ -1,5 +1,6 @@
 package com.aryan.reader.shared.ui
 
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -82,6 +83,9 @@ fun SharedMobileFontsScreen(
     googleFontsSheet: @Composable (onDismiss: () -> Unit) -> Unit,
     platformBackHandler: @Composable (enabled: Boolean, onBack: () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
+    /** Shows a drawer button instead of the back arrow. */
+    onMenuClick: (() -> Unit)? = null,
+    menuDescription: String = "Menu",
 ) {
     val activeFonts = remember(fonts) {
         fonts.filterNot { it.isDeleted }.sortedBy { it.displayName.lowercase() }
@@ -132,8 +136,14 @@ fun SharedMobileFontsScreen(
                 SharedMobileTopAppBar(
                     title = { Text(strings.title) },
                     navigationIcon = {
-                        IconButton(onClick = onBackClick) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.backDescription)
+                        if (onMenuClick != null) {
+                            IconButton(onClick = onMenuClick) {
+                                Icon(Icons.Default.Menu, contentDescription = menuDescription)
+                            }
+                        } else {
+                            IconButton(onClick = onBackClick) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.backDescription)
+                            }
                         }
                     },
                     actions = {

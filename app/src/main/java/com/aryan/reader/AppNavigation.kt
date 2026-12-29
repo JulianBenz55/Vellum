@@ -196,7 +196,13 @@ fun AppNavigation(
     LaunchedEffect(openReadingStats) {
         if (openReadingStats) {
             navController.awaitReadyForBackStackChange()
-            navController.navigateIfReady(SharedMobileAppDestination.READING_STATS)
+            val route = navController.currentBackStackEntry?.destination?.route
+            if (route == null || route == SharedMobileAppDestination.MAIN.route) {
+                LibraryPageRequests.open(LibraryPage.STATS)
+            } else {
+                // From a reader the statistics stay on top, so "back" returns to the book.
+                navController.navigateIfReady(SharedMobileAppDestination.READING_STATS)
+            }
             ReadingStatsDeepLink.consume()
         }
     }

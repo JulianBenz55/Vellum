@@ -2810,4 +2810,14 @@
     <string name="web_sources_next_chip">Nächster: %1$d</string>
     <string name="web_sources_name">Name</string>
     <string name="ranobe_queued">Band %1$d wartet auf den Versand</string>
+    <string name="drawer_open_menu">Menü öffnen</string>
+    <string name="opds_address_hint">Katalog-Adresse</string>
+    <string name="opds_hint_toggle">Hilfe anzeigen</string>
+    <string name="opds_hint">Ein Katalog (OPDS) ist eine Online-Bibliothek. Gib seine Adresse ein, um Bücher zu durchstöbern und herunterzuladen.</string>
+    <string name="opds_paste">Einfügen</string>
+    <string name="opds_quick_add">Katalog speichern</string>
+    <string name="opds_more">Mehr</string>
+    <string name="opds_copy_link">Link kopieren</string>
+    <string name="opds_saved_catalogs">Gespeicherte Kataloge (%1$d)</string>
+    <string name="folders_saved">Deine Ordner (%1$d)</string>
 </resources>

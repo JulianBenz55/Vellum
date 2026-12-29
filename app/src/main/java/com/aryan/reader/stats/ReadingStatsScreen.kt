@@ -114,7 +114,7 @@ val ReadingStatsIcon: ImageVector by lazy {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ReadingStatsScreen(onBackClick: () -> Unit) {
+fun ReadingStatsScreen(onBackClick: () -> Unit, onMenuClick: (() -> Unit)? = null) {
     ReadingStatsStore.init(LocalContext.current)
     val snapshot by ReadingStatsStore.state.collectAsStateWithLifecycle()
     val today = remember { LocalDate.now() }
@@ -133,8 +133,12 @@ fun ReadingStatsScreen(onBackClick: () -> Unit) {
             TopAppBar(
                 title = { Text(stringResource(R.string.stats_title)) },
                 navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.stats_back))
+                    if (onMenuClick != null) {
+                        com.aryan.reader.DrawerMenuButton(onMenuClick)
+                    } else {
+                        IconButton(onClick = onBackClick) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.stats_back))
+                        }
                     }
                 },
                 actions = {

@@ -1,5 +1,6 @@
 package com.aryan.reader.ranobe
 
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.AccountCircle
 import android.content.Context
 import android.content.SharedPreferences
@@ -47,8 +48,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -83,11 +82,10 @@ import com.aryan.reader.R
 // The RanobeDB area: drawer entry, navigation and the screens.
 
 @Composable
-internal fun RanobeDrawerEntry(library: List<RecentFileItem>, onRead: (RecentFileItem) -> Unit) {
+internal fun RanobeDrawerEntry(library: List<RecentFileItem>, selected: Boolean, onClick: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("ranobedb", Context.MODE_PRIVATE) }
     var linked by remember { mutableStateOf(linkedSeries(prefs).isNotEmpty()) }
-    var open by rememberSaveable { mutableStateOf(false) }
     DisposableEffect(prefs) {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { p, _ -> linked = linkedSeries(p).isNotEmpty() }
         prefs.registerOnSharedPreferenceChangeListener(listener)
@@ -99,11 +97,18 @@ internal fun RanobeDrawerEntry(library: List<RecentFileItem>, onRead: (RecentFil
     NavigationDrawerItem(
         icon = { Icon(RanobeLogo, null, tint = androidx.compose.ui.graphics.Color.Unspecified) },
         label = { Text("RanobeDB") },
-        selected = open,
-        onClick = { open = true },
+        selected = selected,
+        onClick = onClick,
         modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
     )
-    if (open) HubScreen(prefs, library, onRead = { open = false; onRead(it) }) { open = false }
+}
+
+/** The RanobeDB area as a normal page of the app, with the drawer button at its top level. */
+@Composable
+internal fun RanobeHubPage(library: List<RecentFileItem>, onRead: (RecentFileItem) -> Unit, onMenuClick: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("ranobedb", Context.MODE_PRIVATE) }
+    HubScreen(prefs, library, onRead, onMenuClick)
 }
 
 private fun parse(value: Int): LocalDate? = runCatching { LocalDate.parse(value.toString(), DateTimeFormatter.BASIC_ISO_DATE) }.getOrNull()
@@ -136,7 +141,7 @@ private fun cover(path: String?): Any? = when {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-private fun HubScreen(prefs: SharedPreferences, library: List<RecentFileItem>, onRead: (RecentFileItem) -> Unit, onClose: () -> Unit) {
+private fun HubScreen(prefs: SharedPreferences, library: List<RecentFileItem>, onRead: (RecentFileItem) -> Unit, onMenuClick: () -> Unit) {
     val context = LocalContext.current
     var hub by remember { mutableStateOf(Hub()) }
     var page by rememberSaveable { mutableStateOf(0) }
@@ -187,84 +192,88 @@ private fun HubScreen(prefs: SharedPreferences, library: List<RecentFileItem>, o
     openVolume?.let { (series, volume) ->
         RanobeVolumeSheet(series, volume, ownedBook(prefs, library, series.name, volume), onRead) { openVolume = null }
     }
-    val back = { if (genre != null) genre = null else if (detail != null) detail = null else onClose() }
-    Dialog(onDismissRequest = back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.surface,
-            topBar = {
-                Row(Modifier.statusBarsPadding().padding(horizontal = VellumSpacing.L, vertical = VellumSpacing.S), verticalAlignment = Alignment.CenterVertically) {
-                    // Same place everywhere in the app: the way back is top left. At the top level it closes the area.
+    val inSubPage = detail != null || genre != null
+    val back = { if (genre != null) genre = null else detail = null }
+    BackHandler(enabled = inSubPage) { back() }
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.surface,
+        topBar = {
+            Row(Modifier.statusBarsPadding().padding(horizontal = VellumSpacing.L, vertical = VellumSpacing.S), verticalAlignment = Alignment.CenterVertically) {
+                // At the top level this opens the drawer, inside a series or genre it goes back.
+                if (inSubPage) {
                     FilledTonalIconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.ranobe_back)) }
+                } else {
+                    FilledTonalIconButton(onMenuClick) { Icon(Icons.Default.Menu, stringResource(R.string.drawer_open_menu)) }
+                }
+                Spacer(Modifier.width(VellumSpacing.M))
+                if (detail == null && genre == null) {
+                    Icon(RanobeLogo, null, Modifier.size(32.dp), tint = androidx.compose.ui.graphics.Color.Unspecified)
                     Spacer(Modifier.width(VellumSpacing.M))
-                    if (detail == null && genre == null) {
-                        Icon(RanobeLogo, null, Modifier.size(32.dp), tint = androidx.compose.ui.graphics.Color.Unspecified)
-                        Spacer(Modifier.width(VellumSpacing.M))
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text(genre ?: detail?.let { n -> hub.series.firstOrNull { it.name == n }?.title } ?: "RanobeDB", style = VellumTypography.SectionTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(if (loading) stringResource(R.string.ranobe_updating) else agoText(updated), style = VellumTypography.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    FilledTonalIconButton({ round++ }, enabled = !loading) { Icon(Icons.Default.Refresh, stringResource(R.string.ranobe_refresh)) }
                 }
-            },
-            bottomBar = {
-                if (detail == null && genre == null) NavigationBar {
-                    listOf(stringResource(R.string.ranobe_nav_overview) to Icons.Default.Home, stringResource(R.string.ranobe_nav_calendar) to RanobeCalendarIcon, stringResource(R.string.ranobe_nav_new) to Icons.Default.Star, stringResource(R.string.ranobe_nav_account) to Icons.Default.AccountCircle).forEachIndexed { i, (label, icon) ->
-                        NavigationBarItem(page == i, { page = i }, { Icon(icon, label) }, label = { Text(label) })
-                    }
+                Column(Modifier.weight(1f)) {
+                    Text(genre ?: detail?.let { n -> hub.series.firstOrNull { it.name == n }?.title } ?: "RanobeDB", style = VellumTypography.SectionTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (loading) stringResource(R.string.ranobe_updating) else agoText(updated), style = VellumTypography.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-            },
-        ) { padding ->
-            Column(Modifier.padding(padding)) {
-                if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-                androidx.compose.animation.AnimatedVisibility(report != null || busy) {
-                    Surface(
-                        Modifier.padding(horizontal = VellumSpacing.L, vertical = VellumSpacing.S).clickable { report = null; busy = false },
-                        shape = VellumShapes.Large,
-                        color = if (report?.offline == true || busy) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.primaryContainer,
-                    ) {
-                        val r = report
-                        Column(Modifier.padding(horizontal = VellumSpacing.L, vertical = VellumSpacing.M)) {
-                            Text(
-                                when {
-                                    busy -> stringResource(R.string.ranobe_sync_busy)
-                                    loading -> stringResource(R.string.ranobe_sync_running)
-                                    r?.offline == true -> stringResource(R.string.ranobe_sync_offline)
-                                    else -> stringResource(R.string.ranobe_sync_done)
-                                },
-                                style = VellumTypography.CardTitle,
-                            )
-                            if (r != null) Text(
-                                stringResource(R.string.ranobe_sync_counts, r.new, r.changed, r.unchanged, r.deleted) +
-                                    if (r.failed > 0) stringResource(R.string.ranobe_sync_failed_suffix, r.failed) else "",
-                                style = VellumTypography.Caption,
-                            )
-                        }
+                FilledTonalIconButton({ round++ }, enabled = !loading) { Icon(Icons.Default.Refresh, stringResource(R.string.ranobe_refresh)) }
+            }
+        },
+        bottomBar = {
+            if (detail == null && genre == null) NavigationBar {
+                listOf(stringResource(R.string.ranobe_nav_overview) to Icons.Default.Home, stringResource(R.string.ranobe_nav_calendar) to RanobeCalendarIcon, stringResource(R.string.ranobe_nav_new) to Icons.Default.Star, stringResource(R.string.ranobe_nav_account) to Icons.Default.AccountCircle).forEachIndexed { i, (label, icon) ->
+                    NavigationBarItem(page == i, { page = i }, { Icon(icon, label) }, label = { Text(label) })
+                }
+            }
+        },
+    ) { padding ->
+        Column(Modifier.padding(padding)) {
+            if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            androidx.compose.animation.AnimatedVisibility(report != null || busy) {
+                Surface(
+                    Modifier.padding(horizontal = VellumSpacing.L, vertical = VellumSpacing.S).clickable { report = null; busy = false },
+                    shape = VellumShapes.Large,
+                    color = if (report?.offline == true || busy) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.primaryContainer,
+                ) {
+                    val r = report
+                    Column(Modifier.padding(horizontal = VellumSpacing.L, vertical = VellumSpacing.M)) {
+                        Text(
+                            when {
+                                busy -> stringResource(R.string.ranobe_sync_busy)
+                                loading -> stringResource(R.string.ranobe_sync_running)
+                                r?.offline == true -> stringResource(R.string.ranobe_sync_offline)
+                                else -> stringResource(R.string.ranobe_sync_done)
+                            },
+                            style = VellumTypography.CardTitle,
+                        )
+                        if (r != null) Text(
+                            stringResource(R.string.ranobe_sync_counts, r.new, r.changed, r.unchanged, r.deleted) +
+                                if (r.failed > 0) stringResource(R.string.ranobe_sync_failed_suffix, r.failed) else "",
+                            style = VellumTypography.Caption,
+                        )
                     }
                 }
-                PullToRefreshBox(isRefreshing = loading && round > 0, onRefresh = { round++ }, modifier = Modifier.weight(1f)) {
-                    AnimatedContent(
-                        targetState = Triple(page, detail, genre),
-                        transitionSpec = {
-                            val deeper = (targetState.second != null || targetState.third != null) && initialState.second == null && initialState.third == null
-                            if (deeper) (slideInHorizontally { it / 4 } + fadeIn()) togetherWith (slideOutHorizontally { -it / 4 } + fadeOut())
-                            else (slideInHorizontally { -it / 4 } + fadeIn()) togetherWith (slideOutHorizontally { it / 4 } + fadeOut())
-                        },
-                        label = "hub",
-                    ) { (p, d, g) ->
-                        when {
-                            g != null -> SeriesList(hub.series.filter { g in it.genres }, loading) { detail = it; genre = null }
-                            d != null -> hub.series.firstOrNull { it.name == d }?.let { s -> SeriesDetail(s, { openVolume = s to it }) { genre = it } }
-                            p == 3 -> RanobeAccountPage(prefs)
-                            p == 0 -> SeriesList(hub.series, loading) { detail = it }
-                            p == 1 -> VolumeList(hub.upcoming.sortedBy { it.date }, loading, byMonth = true)
-                            else -> VolumeList(fresh, loading, byMonth = false, pins = pins, hint = stringResource(R.string.ranobe_new_hint)) { v ->
-                                val set = prefs.getStringSet("pins", emptySet()).orEmpty().toMutableSet()
-                                if (!set.add("${v.id}")) set.remove("${v.id}")
-                                prefs.edit().putStringSet("pins", set).apply()
-                                tick++
-                            }
+            }
+            PullToRefreshBox(isRefreshing = loading && round > 0, onRefresh = { round++ }, modifier = Modifier.weight(1f)) {
+                AnimatedContent(
+                    targetState = Triple(page, detail, genre),
+                    transitionSpec = {
+                        val deeper = (targetState.second != null || targetState.third != null) && initialState.second == null && initialState.third == null
+                        if (deeper) (slideInHorizontally { it / 4 } + fadeIn()) togetherWith (slideOutHorizontally { -it / 4 } + fadeOut())
+                        else (slideInHorizontally { -it / 4 } + fadeIn()) togetherWith (slideOutHorizontally { it / 4 } + fadeOut())
+                    },
+                    label = "hub",
+                ) { (p, d, g) ->
+                    when {
+                        g != null -> SeriesList(hub.series.filter { g in it.genres }, loading) { detail = it; genre = null }
+                        d != null -> hub.series.firstOrNull { it.name == d }?.let { s -> SeriesDetail(s, { openVolume = s to it }) { genre = it } }
+                        p == 3 -> RanobeAccountPage(prefs)
+                        p == 0 -> SeriesList(hub.series, loading) { detail = it }
+                        p == 1 -> VolumeList(hub.upcoming.sortedBy { it.date }, loading, byMonth = true)
+                        else -> VolumeList(fresh, loading, byMonth = false, pins = pins, hint = stringResource(R.string.ranobe_new_hint)) { v ->
+                            val set = prefs.getStringSet("pins", emptySet()).orEmpty().toMutableSet()
+                            if (!set.add("${v.id}")) set.remove("${v.id}")
+                            prefs.edit().putStringSet("pins", set).apply()
+                            tick++
                         }
                     }
                 }

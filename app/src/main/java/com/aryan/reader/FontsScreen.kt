@@ -22,7 +22,7 @@ import com.aryan.reader.shared.ui.SharedMobileFontsStrings
 import java.io.File
 
 @Composable
-fun FontsScreen(viewModel: MainViewModel, onBackClick: () -> Unit) {
+fun FontsScreen(viewModel: MainViewModel, onBackClick: () -> Unit, onMenuClick: (() -> Unit)? = null) {
     val fonts by viewModel.customFonts.collectAsStateWithLifecycle()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -60,6 +60,8 @@ fun FontsScreen(viewModel: MainViewModel, onBackClick: () -> Unit) {
             cancelAction = stringResource(R.string.action_cancel),
         ),
         onBackClick = onBackClick,
+        onMenuClick = onMenuClick,
+        menuDescription = androidx.compose.ui.res.stringResource(R.string.drawer_open_menu),
         onImportFonts = { pickFontLauncher.launch(fontMimeTypes) },
         onDeleteFonts = viewModel::deleteFonts,
         onAppFontPreferenceChange = viewModel::setAppFontPreference,

@@ -234,6 +234,9 @@ fun SettingsScreen(
     navController: NavHostController,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Set when shown as an area of the library: the top level then offers the drawer, not a back arrow. */
+    onMenuClick: (() -> Unit)? = null,
+    onOpenFonts: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -248,7 +251,7 @@ fun SettingsScreen(
     val ttsState by viewModel.ttsController.ttsState.collectAsStateWithLifecycle()
 
     var query by remember { mutableStateOf("") }
-    var settingsDestination by remember { mutableStateOf(SharedSettingsDestination.ROOT) }
+    var settingsDestination by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(SharedSettingsDestination.ROOT) }
     var showAppThemePanel by remember { mutableStateOf(false) }
     var showBehaviorDialog by remember { mutableStateOf(false) }
     var showStrictFilterDialog by remember { mutableStateOf(false) }
@@ -392,8 +395,12 @@ fun SettingsScreen(
                     Text(androidSettingsLiteralResource(context, settingsPage.title)?.let(context::getString) ?: settingsPage.title)
                 },
                 navigationIcon = {
-                    IconButton(onClick = ::navigateBackFromSettings) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
+                    if (onMenuClick != null && query.isBlank() && settingsDestination == SharedSettingsDestination.ROOT) {
+                        DrawerMenuButton(onMenuClick)
+                    } else {
+                        IconButton(onClick = ::navigateBackFromSettings) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
+                        }
                     }
                 }
             )
@@ -500,7 +507,8 @@ fun SettingsScreen(
                         }
                         viewModel.showBanner(context.getString(messageRes))
                     }
-                    SharedSettingsAction.CUSTOM_FONTS -> navController.navigateIfReady(com.aryan.reader.shared.ui.SharedMobileAppDestination.FONTS)
+                    SharedSettingsAction.CUSTOM_FONTS -> onOpenFonts?.invoke()
+                        ?: navController.navigateIfReady(com.aryan.reader.shared.ui.SharedMobileAppDestination.FONTS).let { }
                     SharedSettingsAction.SIGN_IN -> {
                         scope.launch {
                             context.findActivity()?.let { activity -> viewModel.signIn(activity) }

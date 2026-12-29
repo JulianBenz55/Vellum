@@ -1,5 +1,11 @@
 package com.aryan.reader.shared.ui
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,7 +30,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,7 +51,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -127,6 +131,7 @@ fun SharedOpdsScreen(
     var showFollowed by remember { mutableStateOf(false) }
     var selectedEntry by remember { mutableStateOf<OpdsEntry?>(null) }
     var showCatalogDialog by remember { mutableStateOf(false) }
+    var prefill by remember { mutableStateOf("" to "") }
     var editingCatalog by remember { mutableStateOf<OpdsCatalog?>(null) }
     var catalogToDelete by remember { mutableStateOf<OpdsCatalog?>(null) }
 
@@ -149,6 +154,13 @@ fun SharedOpdsScreen(
                 onDeleteCatalog = { catalogToDelete = it },
                 onAddCatalog = {
                     editingCatalog = null
+                    prefill = "" to ""
+                    showCatalogDialog = true
+                },
+                onQuickAdd = { name, url -> onAddCatalog(name, url, null, null) },
+                onAddCatalogPrefilled = { name, url ->
+                    editingCatalog = null
+                    prefill = name to url
                     showCatalogDialog = true
                 },
                 mobileLayout = mobileLayout
@@ -216,6 +228,8 @@ fun SharedOpdsScreen(
     if (showCatalogDialog) {
         SharedOpdsCatalogDialog(
             catalog = editingCatalog,
+            initialTitle = prefill.first,
+            initialUrl = prefill.second,
             onDismiss = {
                 showCatalogDialog = false
                 editingCatalog = null
@@ -320,43 +334,69 @@ private fun SharedOpdsCatalogList(
     onEditCatalog: (OpdsCatalog) -> Unit,
     onDeleteCatalog: (OpdsCatalog) -> Unit,
     onAddCatalog: () -> Unit,
+    onQuickAdd: (String, String) -> Unit,
+    onAddCatalogPrefilled: (String, String) -> Unit,
     mobileLayout: Boolean
 ) {
     if (mobileLayout) {
         var showDownloadLocationSheet by remember { mutableStateOf(false) }
         Box(Modifier.fillMaxSize()) {
+            var search by rememberSaveable { mutableStateOf("") }
+            val visible = catalogs.filter {
+                search.isBlank() || it.title.contains(search, ignoreCase = true) || it.url.contains(search, ignoreCase = true)
+            }
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 88.dp),
+                modifier = Modifier.widthIn(max = 600.dp).fillMaxSize().align(Alignment.TopCenter),
+                contentPadding = PaddingValues(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                item(key = "address") {
+                    SharedEntrance(0) { SharedOpdsAddressCard(onQuickAdd, onAddCatalogPrefilled) }
+                }
                 if (followedSummary != null) {
-                    item(key = "followed") { SharedOpdsFollowedCard(followedSummary, onOpenFollowed) }
+                    item(key = "followed") {
+                        SharedEntrance(1) { SharedOpdsFollowedCard(followedSummary, onOpenFollowed) }
+                    }
                 }
                 item(key = "download_location") {
-                    SharedOpdsDownloadLocationCard(
-                        downloadLocation = downloadLocation,
-                        onClick = { showDownloadLocationSheet = true }
-                    )
+                    SharedEntrance(2) {
+                        SharedOpdsDownloadLocationCard(
+                            downloadLocation = downloadLocation,
+                            onClick = { showDownloadLocationSheet = true }
+                        )
+                    }
                 }
-                items(catalogs, key = { it.id }) { catalog ->
-                    SharedOpdsCatalogCard(
-                        catalog = catalog,
-                        onOpenCatalog = { onOpenCatalog(catalog) },
-                        onEditCatalog = { onEditCatalog(catalog) },
-                        onDeleteCatalog = { onDeleteCatalog(catalog) },
-                        mobileLayout = true,
-                    )
+                if (catalogs.isNotEmpty()) {
+                    item(key = "title") {
+                        SharedListTitle(readerString("opds_saved_catalogs", "Saved catalogs (%1\$d)", catalogs.size))
+                    }
+                }
+                if (catalogs.size > 4 || search.isNotEmpty()) {
+                    item(key = "search") {
+                        OutlinedTextField(
+                            value = search,
+                            onValueChange = { search = it },
+                            placeholder = { Text(readerString("action_search", "Search")) },
+                            leadingIcon = { Icon(Icons.Default.Search, null) },
+                            singleLine = true,
+                            shape = CircleShape,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+                itemsIndexed(visible, key = { _, it -> it.id }) { index, catalog ->
+                    Box(Modifier.animateItem()) {
+                        SharedEntrance(index + 3) {
+                            SharedOpdsCatalogRow(
+                                catalog = catalog,
+                                onOpen = { onOpenCatalog(catalog) },
+                                onEdit = { onEditCatalog(catalog) },
+                                onDelete = { onDeleteCatalog(catalog) }
+                            )
+                        }
+                    }
                 }
             }
-            ExtendedFloatingActionButton(
-                text = { Text(readerString("fab_add_catalog", "Add catalog")) },
-                icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                onClick = onAddCatalog,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(16.dp)
-            )
         }
         if (showDownloadLocationSheet) {
             SharedOpdsDownloadLocationSheet(
@@ -400,7 +440,6 @@ private fun SharedOpdsCatalogList(
                             onOpenCatalog = { onOpenCatalog(catalog) },
                             onEditCatalog = { onEditCatalog(catalog) },
                             onDeleteCatalog = { onDeleteCatalog(catalog) },
-                            mobileLayout = false,
                         )
                     }
                 }
@@ -429,20 +468,23 @@ private fun SharedOpdsFeedView(
     var showSearch by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     val searchFocusRequester = remember { FocusRequester() }
-    LaunchedEffect(showSearch, mobileLayout) {
-        if (mobileLayout && showSearch) {
+    LaunchedEffect(showSearch) {
+        if (showSearch) {
             delay(100)
             searchFocusRequester.requestFocus()
         }
     }
+    fun submitSearch() {
+        if (query.isBlank()) return
+        onSearch(query)
+        query = ""
+        showSearch = false
+    }
     Column(Modifier.fillMaxSize()) {
-        Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
+        Surface(color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.fillMaxWidth()) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(64.dp)
-                        .padding(horizontal = if (mobileLayout) 4.dp else 8.dp),
+                    modifier = Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = {
@@ -461,68 +503,38 @@ private fun SharedOpdsFeedView(
                             onValueChange = { query = it },
                             placeholder = { Text(readerString("search_catalog_placeholder", "Search catalog")) },
                             singleLine = true,
-                            modifier = Modifier
-                                .weight(1f)
-                                .then(if (mobileLayout) Modifier.padding(vertical = 4.dp).focusRequester(searchFocusRequester) else Modifier),
-                            colors = if (mobileLayout) {
-                                TextFieldDefaults.colors(
-                                    focusedContainerColor = Color.Transparent,
-                                    unfocusedContainerColor = Color.Transparent,
-                                    disabledContainerColor = Color.Transparent,
-                                    focusedIndicatorColor = Color.Transparent,
-                                    unfocusedIndicatorColor = Color.Transparent,
-                                )
-                            } else {
-                                TextFieldDefaults.colors()
-                            },
+                            modifier = Modifier.weight(1f).padding(vertical = 4.dp).focusRequester(searchFocusRequester),
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedContainerColor = Color.Transparent,
+                                disabledContainerColor = Color.Transparent,
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent,
+                            ),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(onSearch = {
-                                if (query.isNotBlank()) {
-                                    onSearch(query)
-                                    query = ""
-                                    showSearch = false
-                                }
-                            }),
+                            keyboardActions = KeyboardActions(onSearch = { submitSearch() }),
                             trailingIcon = {
-                                IconButton(onClick = {
-                                    if (query.isNotBlank()) {
-                                        onSearch(query)
-                                        query = ""
-                                        showSearch = false
-                                    }
-                                }) {
+                                IconButton(onClick = { submitSearch() }) {
                                     Icon(Icons.Default.Search, contentDescription = readerString("action_search", "Search"))
                                 }
                             }
                         )
                     } else {
-                        if (mobileLayout) {
+                        Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                             Text(
                                 text = state.currentFeed?.title ?: readerString("status_loading", "Loading"),
                                 style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                                overflow = TextOverflow.Ellipsis
                             )
-                        } else {
-                            Column(Modifier.weight(1f)) {
+                            state.currentCatalog?.title?.let { catalogTitle ->
                                 Text(
-                                    text = state.currentFeed?.title ?: readerString("status_loading", "Loading"),
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.SemiBold,
+                                    catalogTitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                state.currentCatalog?.title?.let { catalogTitle ->
-                                    Text(
-                                        catalogTitle,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
                             }
                         }
                         if (isFollowed != null) SharedOpdsFollowButton(isFollowed, onToggleFollow)
@@ -572,9 +584,9 @@ private fun SharedOpdsFeedView(
             ) {
                 itemsIndexed(entries, key = { index, entry -> "${entry.id}_$index" }) { index, entry ->
                     if (entry.isNavigation) {
-                        SharedOpdsNavigationCard(entry, onOpenFeedUrl)
+                        SharedEntrance(index) { SharedOpdsNavigationCard(entry, onOpenFeedUrl) }
                     } else {
-                        SharedOpdsBookCard(
+                        SharedEntrance(index) { SharedOpdsBookCard(
                             entry = entry,
                             localLibraryBook = entry.findLocalBook(localLibraryBooks),
                             downloadState = state.downloadingState[entry.id],
@@ -583,7 +595,7 @@ private fun SharedOpdsFeedView(
                             onStreamBook = { onStreamBook(entry) },
                             onClick = { onEntrySelected(entry) },
                             coverContent = coverContent
-                        )
+                        ) }
                     }
                 }
                 state.currentFeed?.nextUrl?.let { nextUrl ->
@@ -608,27 +620,16 @@ private fun SharedOpdsDownloadLocationCard(
     downloadLocation: SharedOpdsDownloadLocation?,
     onClick: () -> Unit
 ) {
-    Surface(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
+    SharedPressCard(onClick = onClick) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 16.dp),
         ) {
-            Icon(
-                Icons.Default.Download,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-            )
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f)) {
+            SharedSiteTile("download", Icons.Default.Download)
+            Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                 Text(
                     readerString("opds_download_location", "Download location"),
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
                 )
                 Text(
                     downloadLocationLabel(downloadLocation),
@@ -641,7 +642,6 @@ private fun SharedOpdsDownloadLocationCard(
     }
 }
 
-@Composable
 private fun downloadLocationLabel(downloadLocation: SharedOpdsDownloadLocation?): String {
     return if (downloadLocation?.isAppStorage == false) {
         downloadLocation.folderName?.takeIf { it.isNotBlank() } ?: readerString(
@@ -765,66 +765,7 @@ private fun SharedOpdsCatalogCard(
     onOpenCatalog: () -> Unit,
     onEditCatalog: () -> Unit,
     onDeleteCatalog: () -> Unit,
-    mobileLayout: Boolean,
 ) {
-    if (mobileLayout) {
-        Surface(
-            onClick = onOpenCatalog,
-            shape = MaterialTheme.shapes.medium,
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(16.dp),
-            ) {
-                Icon(
-                    Icons.Default.FolderSpecial,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-                Spacer(Modifier.width(16.dp))
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            catalog.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        if (catalog.isDefault) {
-                            Spacer(Modifier.width(8.dp))
-                            Surface(
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                shape = MaterialTheme.shapes.small,
-                            ) {
-                                Text(
-                                    readerString("preset_label", "Preset"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                )
-                            }
-                        }
-                    }
-                    Text(
-                        catalog.url,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (!catalog.isDefault) {
-                    IconButton(onClick = onEditCatalog) {
-                        Icon(Icons.Default.Edit, contentDescription = readerString("label_edit", "Edit"))
-                    }
-                    IconButton(onClick = onDeleteCatalog) {
-                        Icon(Icons.Default.Delete, contentDescription = readerString("action_remove", "Remove"))
-                    }
-                }
-            }
-        }
-        return
-    }
-
     Surface(
         onClick = onOpenCatalog,
         shape = RoundedCornerShape(8.dp),
@@ -954,15 +895,15 @@ private fun SharedOpdsFacetMenu(
 }
 
 @Composable
-private fun SharedOpdsNavigationCard(entry: OpdsEntry, onOpenFeedUrl: (String) -> Unit) {
+private fun SharedOpdsNavigationCard(entry: OpdsEntry, onOpenFeedUrl: (String) -> Unit, modifier: Modifier = Modifier) {
     Surface(
         onClick = { entry.navigationUrl?.let(onOpenFeedUrl) },
-        shape = RoundedCornerShape(8.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth()
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = modifier.fillMaxWidth().bounceClick(0.97f)
     ) {
         Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.Folder, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+            SharedSiteTile(entry.title)
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 Text(entry.title, style = MaterialTheme.typography.titleMedium)
@@ -977,6 +918,11 @@ private fun SharedOpdsNavigationCard(entry: OpdsEntry, onOpenFeedUrl: (String) -
                     )
                 }
             }
+            Icon(
+                Icons.Default.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
@@ -990,7 +936,8 @@ private fun SharedOpdsBookCard(
     onReadBook: (BookItem) -> Unit,
     onStreamBook: () -> Unit,
     onClick: () -> Unit,
-    coverContent: @Composable (OpdsEntry, Modifier) -> Unit
+    coverContent: @Composable (OpdsEntry, Modifier) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val uniqueAcquisitions = remember(entry.acquisitions) {
         entry.acquisitions.distinctBy { it.formatName }.sortedByDescending { it.priority }
@@ -1000,9 +947,9 @@ private fun SharedOpdsBookCard(
 
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(8.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth()
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = modifier.fillMaxWidth().bounceClick(0.97f)
     ) {
         Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             coverContent(entry, Modifier.size(width = 70.dp, height = 100.dp))
@@ -1399,11 +1346,13 @@ private fun SharedOpdsMetadataColumn(label: String, value: String, modifier: Mod
 @Composable
 private fun SharedOpdsCatalogDialog(
     catalog: OpdsCatalog?,
+    initialTitle: String,
+    initialUrl: String,
     onDismiss: () -> Unit,
     onSave: (String, String, String?, String?) -> Unit
 ) {
-    var title by remember(catalog) { mutableStateOf(catalog?.title.orEmpty()) }
-    var url by remember(catalog) { mutableStateOf(catalog?.url.orEmpty()) }
+    var title by remember(catalog) { mutableStateOf(catalog?.title ?: initialTitle) }
+    var url by remember(catalog) { mutableStateOf(catalog?.url ?: initialUrl) }
     var username by remember(catalog) { mutableStateOf(catalog?.username.orEmpty()) }
     var password by remember(catalog) { mutableStateOf(catalog?.password.orEmpty()) }
     val isEditMode = catalog != null
