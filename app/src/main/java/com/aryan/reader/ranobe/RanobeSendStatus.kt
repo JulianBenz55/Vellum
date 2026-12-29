@@ -362,7 +362,7 @@ private fun RanobeSendStatusPage(series: String?, onDismiss: () -> Unit) {
         items(shown, key = { it.key }) { EntryCard(it, Modifier.animateItem()) }
         if (entries.isEmpty()) item(key = "empty") {
             Column(Modifier.fillMaxWidth().padding(top = 32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                VellumFloatingOrb(Icons.AutoMirrored.Filled.Send)
+                VellumFloatingOrb(Icons.Filled.Share)
                 Text(stringResource(R.string.ranobe_send_empty_title), style = MaterialTheme.typography.titleLarge)
                 Text(stringResource(R.string.ranobe_send_empty_message), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -436,7 +436,7 @@ internal fun RanobeBookSendStatus(book: RecentFileItem) {
             AssistChip(
                 onClick = { RanobeAutoSync.syncSeries(context, series, listOf(book)) },
                 label = { Text(stringResource(R.string.ranobe_send_now)) },
-                leadingIcon = { Icon(Icons.AutoMirrored.Filled.Send, null, Modifier.size(18.dp)) },
+                leadingIcon = { Icon(Icons.Filled.Share, null, Modifier.size(18.dp)) },
             )
         }
     }
