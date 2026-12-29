@@ -642,6 +642,7 @@ private fun SharedOpdsDownloadLocationCard(
     }
 }
 
+@Composable
 private fun downloadLocationLabel(downloadLocation: SharedOpdsDownloadLocation?): String {
     return if (downloadLocation?.isAppStorage == false) {
         downloadLocation.folderName?.takeIf { it.isNotBlank() } ?: readerString(
