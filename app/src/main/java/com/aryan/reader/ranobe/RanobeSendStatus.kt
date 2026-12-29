@@ -51,8 +51,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
@@ -173,7 +173,7 @@ private fun StateOrb(state: SendState, modifier: Modifier = Modifier) {
                                 },
                             )
                         }
-                        Icon(Icons.Default.Info, null, Modifier.graphicsLayer { translationX = shake.value.dp.toPx() })
+                        Icon(Icons.Filled.Warning, null, Modifier.graphicsLayer { translationX = shake.value.dp.toPx() })
                     }
                 }
             }
@@ -320,7 +320,7 @@ private fun EntryCard(entry: OutboxEntry, modifier: Modifier) {
             }
             if (entry.state == SendState.FAILED || open) {
                 FilledTonalButton({ RanobeAutoSync.retry(context, entry.key) }, Modifier.align(Alignment.End).padding(top = 8.dp)) {
-                    Icon(Icons.Filled.Share, null, Modifier.size(18.dp))
+                    Icon(Icons.AutoMirrored.Filled.Send, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.ranobe_send_again))
                 }
