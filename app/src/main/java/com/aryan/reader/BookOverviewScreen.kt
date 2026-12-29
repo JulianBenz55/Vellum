@@ -727,6 +727,7 @@ internal fun BookOverviewScreen(
             },
             onSave = { rating, text ->
                 BookReviewStore.save(context, book.bookId, editingReview?.id, rating, text)
+                if ((book.progressPercentage ?: 0f) >= 99f) com.aryan.reader.ranobe.RanobeAutoSync.volumeFinished(context, book)
                 writingReview = false
                 editingReview = null
             },

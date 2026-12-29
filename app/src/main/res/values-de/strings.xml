@@ -2809,4 +2809,5 @@
     <string name="web_sources_never_opened">Noch nicht geöffnet</string>
     <string name="web_sources_next_chip">Nächster: %1$d</string>
     <string name="web_sources_name">Name</string>
+    <string name="ranobe_queued">Band %1$d wartet auf den Versand</string>
 </resources>

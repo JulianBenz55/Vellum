@@ -195,7 +195,6 @@ private fun FinishedContent(
         com.aryan.reader.ranobe.RanobeAutoSync.volumeFinished(context, book)
     }
     // Leaving the screen early cancels the delay above, so send once more on the way out.
-    DisposableEffect(Unit) { onDispose { com.aryan.reader.ranobe.RanobeAutoSync.volumeFinished(context, book) } }
     var note by remember { mutableStateOf(existing?.text.orEmpty()) }
     var noteOpen by remember { mutableStateOf(!existing?.text.isNullOrBlank()) }
     var reviewId by remember { mutableStateOf(existing?.id) }
@@ -210,6 +209,15 @@ private fun FinishedContent(
         if (note != existing?.text.orEmpty()) {
             kotlinx.coroutines.delay(600)
             persist()
+            com.aryan.reader.ranobe.RanobeAutoSync.volumeFinished(context, book)
+        }
+    }
+
+    // Leaving early cancels the delays above: save the last typed text, then queue once more.
+    DisposableEffect(Unit) {
+        onDispose {
+            if (note != existing?.text.orEmpty()) persist()
+            com.aryan.reader.ranobe.RanobeAutoSync.volumeFinished(context, book)
         }
     }
 

@@ -163,7 +163,7 @@ internal fun RanobeSyncSection(seriesName: String, unsorted: List<RecentFileItem
                     matches.forEachIndexed { i, (volume, remote) ->
                         message = context.getString(R.string.ranobe_sending, i + 1, matches.size)
                         val status = if (volume.isRead()) "Finished" else "Reading"
-                        call(token, "/user/book/${remote.id}", entry(status, bookStars(volume.bookId)?.toDouble()))
+                        call(token, "/user/book/${remote.id}", entry(status, bookStars(volume.bookId)?.toDouble(), reviewNote(volume.bookId)))
                     }
                     // SP-Bände zählen nicht für den Lesestand der Hauptreihe.
                     val main = volumes.filter { !isSpecialBook(seriesName, it) }

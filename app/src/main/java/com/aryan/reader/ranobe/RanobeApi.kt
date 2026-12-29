@@ -141,7 +141,7 @@ internal fun matchVolume(volumes: List<RemoteVolume>, localName: String, number:
 internal class Remote(val id: Int, val title: String)
 
 internal suspend fun call(token: String, path: String, body: JSONObject? = null): JSONObject = withContext(Dispatchers.IO) {
-    delay(1100) // stays below the 60 requests per minute the site asks for
+    RanobeRateLimit.awaitSlot()
     val connection = URL(BASE + path).openConnection() as HttpURLConnection
     try {
         connection.connectTimeout = 15000
@@ -154,6 +154,7 @@ internal suspend fun call(token: String, path: String, body: JSONObject? = null)
             connection.outputStream.use { it.write(body.toString().toByteArray()) }
         }
         val code = connection.responseCode
+        if (code == 429) RanobeRateLimit.pause(connection.getHeaderField("Retry-After")?.toLongOrNull() ?: 60L)
         if (code !in 200..299) throw RanobeHttpException(code, path)
         JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
     } finally {
@@ -165,9 +166,11 @@ internal fun JSONArray.remotes() = (0 until length()).map {
     getJSONObject(it).let { o -> Remote(o.getInt("id"), o.optString("title")) }
 }
 
-internal fun entry(status: String, stars: Double?) = JSONObject()
+/** A PUT replaces the whole list entry on the site, so the note has to go along every time. */
+internal fun entry(status: String, stars: Double?, notes: String? = null) = JSONObject()
     .put("readingStatus", status)
     .put("selectedCustLabels", JSONArray())
+    .apply { if (!notes.isNullOrBlank()) put("notes", notes) }
     .apply { if (stars != null) put("score", (stars * 2).coerceIn(1.0, 10.0).let { (it * 10).roundToInt() / 10.0 }) }
 
 internal fun RecentFileItem.isRead() = (progressPercentage ?: 0f) >= 99f

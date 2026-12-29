@@ -62,13 +62,13 @@ fun VellumPartialStars(value: Float, modifier: Modifier = Modifier, starSize: an
 
 /** Small star pill that sits on a cover corner; [halfStars] is 1..10. */
 @Composable
-fun VellumStarBadge(halfStars: Int, modifier: Modifier = Modifier) {
+fun VellumStarBadge(halfStars: Int, modifier: Modifier = Modifier, framed: Boolean = true) {
     val description = stringResource(R.string.rating_stars_short, formatStars(halfStars))
     Row(
         modifier
             .padding(2.dp)
             .background(VellumColors.CoverBadge, RoundedCornerShape(10.dp))
-            .border(1.dp, VellumColors.Rating.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+            .then(if (framed) Modifier.border(1.dp, VellumColors.Rating.copy(alpha = 0.55f), RoundedCornerShape(10.dp)) else Modifier)
             .padding(horizontal = 5.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -188,8 +188,8 @@ internal fun bookHalfStars(bookId: String): Int? = currentReview(bookId)?.rating
 
 /** Small "★ 4" badge for covers; bottom left, because the finished check sits bottom right. */
 @Composable
-internal fun StarBadge(bookId: String, modifier: Modifier = Modifier) {
-    bookHalfStars(bookId)?.let { VellumStarBadge(it, modifier) }
+internal fun StarBadge(bookId: String, modifier: Modifier = Modifier, framed: Boolean = true) {
+    bookHalfStars(bookId)?.let { VellumStarBadge(it, modifier, framed) }
 }
 
 /** Series rating as shown in the app: own rating first, else the average of the rated volumes. */
