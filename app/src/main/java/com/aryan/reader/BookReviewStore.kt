@@ -51,6 +51,9 @@ object BookReviewStore {
     var reviews by mutableStateOf<Map<String, List<BookReview>>>(emptyMap())
         private set
 
+    /** Told about every change made in the app (not about loading), with the book or series key. */
+    var onChanged: ((Context, String) -> Unit)? = null
+
     fun load(context: Context) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val raw = prefs.getString(KEY, null)
@@ -91,11 +94,14 @@ object BookReviewStore {
         )
         val updated = if (previous != null) existing.map { if (it.id == previous.id) review else it } else listOf(review) + existing
         commit(context, reviews + (bookId to updated))
+        // Saving the same stars and text again is no change.
+        if (previous == null || previous.rating != review.rating || previous.text != review.text) onChanged?.invoke(context, bookId)
     }
 
     fun delete(context: Context, bookId: String, reviewId: String) {
         val remaining = reviews[bookId].orEmpty().filterNot { it.id == reviewId }
         commit(context, if (remaining.isEmpty()) reviews - bookId else reviews + (bookId to remaining))
+        onChanged?.invoke(context, bookId)
     }
 
     private fun commit(context: Context, updated: Map<String, List<BookReview>>) {

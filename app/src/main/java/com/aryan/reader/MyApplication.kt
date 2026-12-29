@@ -53,6 +53,7 @@ class MyApplication : Application(), ImageLoaderFactory, Configuration.Provider 
         // Lesestatistik sofort aus dem Speicher laden, nicht erst beim Öffnen eines Buchs.
         com.aryan.reader.stats.ReadingStatsStore.init(this)
         // Noch nicht gesendete RanobeDB-Einträge (offline gelesen) wieder einplanen.
+        BookReviewStore.onChanged = com.aryan.reader.ranobe.RanobeAutoSync::reviewChanged
         com.aryan.reader.ranobe.RanobeAutoSync.flush(this)
         // Pro installs Play Integrity (debug: debug provider); OSS is a no-op.
         installAppCheck()

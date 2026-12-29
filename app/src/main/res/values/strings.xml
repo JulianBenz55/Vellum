@@ -3259,7 +3259,7 @@
     <string name="ranobe_not_linked">This series is not linked yet.</string>
     <string name="ranobe_link_series">Link series</string>
     <string name="ranobe_read_summary">%1$d/%2$d read · %3$d volumes to transfer</string>
-    <string name="ranobe_auto_send">Send automatically when finished</string>
+    <string name="ranobe_auto_send">Send changes automatically</string>
     <string name="ranobe_i_read_in">I read in</string>
     <string name="ranobe_last_auto">Last auto sync: %1$s</string>
     <string name="ranobe_sending">Sending %1$d/%2$d</string>

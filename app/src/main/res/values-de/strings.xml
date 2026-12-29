@@ -2478,7 +2478,7 @@
     <string name="ranobe_not_linked">Diese Reihe ist noch nicht verbunden.</string>
     <string name="ranobe_link_series">Reihe verbinden</string>
     <string name="ranobe_read_summary">%1$d/%2$d gelesen · %3$d Bände zum Übertragen</string>
-    <string name="ranobe_auto_send">Automatisch beim Beenden senden</string>
+    <string name="ranobe_auto_send">Änderungen automatisch senden</string>
     <string name="ranobe_i_read_in">Ich lese auf</string>
     <string name="ranobe_last_auto">Letzter Auto-Sync: %1$s</string>
     <string name="ranobe_sending">Sende %1$d/%2$d</string>

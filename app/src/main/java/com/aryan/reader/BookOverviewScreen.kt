@@ -661,6 +661,7 @@ internal fun BookOverviewScreen(
                                         Text(stringResource(R.string.overview_write_review), maxLines = 1)
                                     }
                                 }
+                                com.aryan.reader.ranobe.RanobeBookSendStatus(book)
                                 if (reviews.isEmpty()) {
                                     Text(
                                         stringResource(R.string.overview_no_reviews),
@@ -727,7 +728,6 @@ internal fun BookOverviewScreen(
             },
             onSave = { rating, text ->
                 BookReviewStore.save(context, book.bookId, editingReview?.id, rating, text)
-                if ((book.progressPercentage ?: 0f) >= 99f) com.aryan.reader.ranobe.RanobeAutoSync.volumeFinished(context, book)
                 writingReview = false
                 editingReview = null
             },

@@ -17,104 +17,239 @@ import com.aryan.reader.BookReviewStore
 import com.aryan.reader.R
 import com.aryan.reader.SafeWorkManager
 import com.aryan.reader.bookStars
+import com.aryan.reader.data.AppDatabase
 import com.aryan.reader.data.RecentFileItem
+import com.aryan.reader.data.SYSTEM_TAG_FINISHED
+import com.aryan.reader.data.toRecentFileItem
+import com.aryan.reader.seriesStarValue
 import kotlinx.coroutines.CancellationException
-import org.json.JSONObject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import org.json.JSONArray
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /**
- * Outbox for finished volumes. Every change is written to disk first and sent by a worker as soon
- * as there is a network, also after the app was closed. Rating and note are read when sending, so
- * the newest version goes out.
+ * Outbox for everything that goes to RanobeDB: volumes and their series entry. Every change is
+ * written to disk first and sent by a worker as soon as there is a network, also after the app was
+ * closed. Rating, note and reading state are read when sending, so the newest version goes out.
  */
 internal object RanobeAutoSync {
-    private const val OUTBOX = "ranobedb_outbox"
     private const val WORK = "ranobedb_outbox"
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    private fun outbox(context: Context) = context.getSharedPreferences(OUTBOX, Context.MODE_PRIVATE)
     private fun settings(context: Context) = context.getSharedPreferences("ranobedb", Context.MODE_PRIVATE)
+
+    /** Linked series, a token and automatic sending: only then changes go out on their own. */
+    fun isAutomatic(context: Context, series: String): Boolean {
+        val prefs = settings(context)
+        return series.isNotEmpty() && prefs.getInt("series:$series", 0) != 0 &&
+            !prefs.getString("token", "").isNullOrBlank() && prefs.getBoolean("auto:$series", false)
+    }
 
     fun volumeFinished(context: Context, book: RecentFileItem) {
         val app = context.applicationContext
-        val name = book.seriesName?.trim().orEmpty()
-        val prefs = settings(app)
-        if (name.isEmpty() || prefs.getInt("series:$name", 0) == 0 ||
-            prefs.getString("token", "").isNullOrBlank() || !prefs.getBoolean("auto:$name", false)
-        ) return
-        val special = isSpecialBook(name, book)
-        val number = (if (special) volumeNumber.find(book.title ?: book.displayName)?.groupValues?.get(1)?.toIntOrNull() else null)
-            ?: book.seriesIndex?.toInt()
-        if (number == null) {
-            prefs.edit().putString("last:$name", app.getString(R.string.ranobe_error, app.getString(R.string.ranobe_volume_no_number))).apply()
-            return
-        }
-        val item = JSONObject().put("name", name).put("number", number).put("special", special).put("at", System.currentTimeMillis())
-        outbox(app).edit().putString(book.bookId, item.toString()).apply()
-        prefs.edit().putString("last:$name", app.getString(R.string.ranobe_queued, number)).apply()
+        val series = book.seriesName?.trim().orEmpty()
+        // Remembered, so opening the book again later does not turn "Finished" back into "Reading".
+        settings(app).edit().putBoolean("done:${book.bookId}", true).apply()
+        if (!isAutomatic(app, series)) return
+        enqueue(app, book.bookId, series, book.title ?: book.displayName)
         flush(app)
     }
 
-    /** Schedules sending; does nothing while the outbox is empty. */
-    fun flush(context: Context) {
-        if (outbox(context).all.isEmpty()) return
+    /** A rating or note changed. [key] is a book id, or "series:<name>" for a series rating. */
+    fun reviewChanged(context: Context, key: String) {
+        val app = context.applicationContext
+        scope.launch {
+            if (key.startsWith(SERIES_KEY_PREFIX)) {
+                val series = key.removePrefix(SERIES_KEY_PREFIX)
+                if (!isAutomatic(app, series)) return@launch
+                enqueue(app, key, series, series)
+            } else {
+                val book = AppDatabase.getDatabase(app).recentFileDao().getFileByBookId(key)?.toRecentFileItem() ?: return@launch
+                val series = book.seriesName?.trim().orEmpty()
+                if (!isAutomatic(app, series)) return@launch
+                enqueue(app, key, series, book.title ?: book.displayName)
+            }
+            flush(app)
+        }
+    }
+
+    /** The "Synchronise" button: every volume with something to say, then the series. */
+    fun syncSeries(context: Context, series: String, volumes: List<RecentFileItem>) {
+        val app = context.applicationContext
+        volumes.filter { it.isRead() || bookStars(it.bookId) != null || reviewNote(it.bookId) != null }
+            .forEach { enqueue(app, it.bookId, series, it.title ?: it.displayName, manual = true) }
+        enqueue(app, SERIES_KEY_PREFIX + series, series, series, manual = true)
+        flush(app, delaySeconds = 0)
+    }
+
+    /** "Send again": one entry, or all failed ones when [key] is null. */
+    fun retry(context: Context, key: String? = null) {
+        val app = context.applicationContext
+        RanobeOutbox.all(app)
+            .filter { if (key == null) it.state == SendState.FAILED else it.key == key }
+            .forEach { RanobeOutbox.put(app, it.copy(state = SendState.WAITING, error = null, manual = true, at = System.currentTimeMillis())) }
+        flush(app, delaySeconds = 0)
+    }
+
+    private fun enqueue(context: Context, key: String, series: String, title: String, manual: Boolean = false) {
+        val old = RanobeOutbox.get(context, key)
+        val entry = (old ?: OutboxEntry(key, series, title)).copy(
+            series = series,
+            title = title,
+            state = SendState.WAITING,
+            error = null,
+            manual = manual || (old?.state == SendState.WAITING && old.manual),
+            at = System.currentTimeMillis(),
+        )
+        RanobeOutbox.put(context, entry)
+    }
+
+    /** Schedules sending; does nothing while nothing is waiting. */
+    fun flush(context: Context, delaySeconds: Long = 3) {
+        if (RanobeOutbox.all(context).none { it.state == SendState.WAITING }) return
         val request = OneTimeWorkRequestBuilder<RanobeOutboxWorker>()
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             // Several taps on the stars become one request.
-            .setInitialDelay(3, TimeUnit.SECONDS)
+            .setInitialDelay(delaySeconds, TimeUnit.SECONDS)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
-        // REPLACE is safe: an entry leaves the outbox only after the site accepted it.
+        // REPLACE is safe: an entry counts as sent only after the site accepted it.
         SafeWorkManager.enqueueUniqueWork(context, WORK, ExistingWorkPolicy.REPLACE, request)
     }
 
     /** @return false when it should be tried again later (no connection, rate limit, server error). */
     suspend fun sendAll(context: Context): Boolean {
-        val queue = outbox(context)
         val prefs = settings(context)
         val token = prefs.getString("token", "").orEmpty()
         if (token.isBlank()) return true
+        if (RanobeOutbox.all(context).none { it.state == SendState.WAITING }) return true
         BookReviewStore.load(context)
-        for ((bookId, raw) in queue.all.toMap()) {
-            val item = JSONObject(raw as? String ?: continue)
-            val name = item.getString("name")
-            val number = item.getInt("number")
-            val seriesId = prefs.getInt("series:$name", 0)
-            fun done(message: String?) {
-                // Changed again while sending: keep it for the next run.
-                if (queue.getString(bookId, null) == raw) queue.edit().remove(bookId).apply()
-                if (message != null) prefs.edit().putString("last:$name", message).apply()
-            }
-            if (seriesId == 0) {
-                done(null) // the series was disconnected meanwhile
-                continue
-            }
-            try {
-                val books = parseVolumes(call(token, "/series/$seriesId").getJSONObject("series").getJSONArray("books"))
-                val remote = matchVolume(books, name, number, prefs.getInt("offset:$name", 0), item.getBoolean("special"))
-                if (remote == null) {
-                    done(context.getString(R.string.ranobe_error, context.getString(R.string.ranobe_volume_not_found, number)))
+
+        val database = AppDatabase.getDatabase(context)
+        val library = database.recentFileDao().getAllFiles().map { it.toRecentFileItem() }
+        val finishedTag = database.seriesDao().observeEffectiveBookTags().first()
+            .filter { it.tagId == SYSTEM_TAG_FINISHED }.map { it.bookId }.toSet()
+        fun isDone(book: RecentFileItem) =
+            book.isRead() || book.bookId in finishedTag || prefs.getBoolean("done:${book.bookId}", false)
+        fun volumesOf(series: String) = library.filter { it.seriesName?.trim() == series }
+
+        val cache = mutableMapOf<Int, List<RemoteVolume>>()
+        suspend fun remoteVolumes(seriesId: Int) = cache[seriesId]
+            ?: parseVolumes(call(token, "/series/$seriesId").getJSONObject("series").getJSONArray("books"))
+                .also { cache[seriesId] = it }
+
+        // Volumes first: every sent volume also queues its series, which is handled afterwards.
+        for (seriesPass in listOf(false, true)) {
+            val waiting = RanobeOutbox.all(context)
+                .filter { it.state == SendState.WAITING && it.isSeries == seriesPass }.sortedBy { it.at }
+            for (queued in waiting) {
+                val raw = RanobeOutbox.raw(context, queued.key) ?: continue
+                val item = OutboxEntry.fromJson(queued.key, raw) ?: continue
+                val series = item.series
+                val seriesId = prefs.getInt("series:$series", 0)
+                fun settle(result: OutboxEntry?) = RanobeOutbox.settle(context, raw, result, item.key)
+                fun failed(message: String) = settle(item.copy(state = SendState.FAILED, error = message, at = System.currentTimeMillis()))
+                fun later(message: String) = settle(item.copy(error = message))
+
+                // Disconnected, or automatic sending switched off meanwhile.
+                if (seriesId == 0 || (!item.manual && !prefs.getBoolean("auto:$series", false))) {
+                    settle(null)
                     continue
                 }
-                call(token, "/user/book/${remote.id}", entry("Finished", bookStars(bookId), reviewNote(bookId)))
-                done(context.getString(R.string.ranobe_sent_volume, number))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: IOException) {
-                return false
-            } catch (e: RanobeHttpException) {
-                if (e.code == 429 || e.code >= 500) return false
-                val message = context.getString(R.string.ranobe_error, e.message ?: "")
-                // A rejected token is fixable: keep the entry until the next start or finished book.
-                if (e.code == 401 || e.code == 403) {
-                    prefs.edit().putString("last:$name", message).apply()
-                    return true
+                try {
+                    val own = volumesOf(series)
+                    val offset = prefs.getInt("offset:$series", 0)
+                    if (!item.isSeries) {
+                        val book = own.firstOrNull { it.bookId == item.key }
+                        if (book == null) {
+                            failed(context.getString(R.string.ranobe_book_gone))
+                            continue
+                        }
+                        val done = isDone(book)
+                        val stars = bookStars(book.bookId)
+                        val note = clampNote(reviewNote(book.bookId))
+                        if (!shouldSendVolume(done, stars != null, note != null, prefs.getBoolean("sent:${book.bookId}", false))) {
+                            settle(null)
+                            continue
+                        }
+                        val special = isSpecialBook(series, book)
+                        val number = (if (special) volumeNumber.find(book.title ?: book.displayName)?.groupValues?.get(1)?.toIntOrNull() else null)
+                            ?: book.seriesIndex?.toInt()
+                        if (number == null) {
+                            failed(context.getString(R.string.ranobe_volume_no_number))
+                            continue
+                        }
+                        val remote = matchVolume(remoteVolumes(seriesId), series, number, offset, special)
+                        if (remote == null) {
+                            failed(context.getString(R.string.ranobe_volume_not_found, number))
+                            continue
+                        }
+                        val status = if (done) "Finished" else "Reading"
+                        val payload = entry(status, stars, note)
+                        call(token, "/user/book/${remote.id}", payload)
+                        prefs.edit().putBoolean("sent:${book.bookId}", true).putBoolean("done:${book.bookId}", done).apply()
+                        settle(
+                            item.copy(
+                                state = SendState.SENT, error = null, at = System.currentTimeMillis(), number = number,
+                                sentStatus = status, sentScore = if (payload.has("score")) payload.getDouble("score") else null, sentNote = note,
+                            ),
+                        )
+                        enqueue(context, SERIES_KEY_PREFIX + series, series, series, manual = item.manual)
+                    } else {
+                        val stars = seriesStarValue(series, own)
+                        if (stars == null && own.none { isDone(it) || reviewNote(it.bookId) != null }) {
+                            settle(null)
+                            continue
+                        }
+                        val remote = remoteVolumes(seriesId)
+                        val reading = seriesReading(
+                            own.map { VolumeFlags(isDone(it), isSpecialBook(series, it)) },
+                            remote.count { it.special == isSpecialName(series) },
+                        )
+                        val status = if (reading.complete) "Finished" else "Reading"
+                        val note = clampNote(reviewNote(item.key))
+                        val payload = entry(status, stars, note)
+                            .put("volumes_read", reading.volumesRead)
+                            .put("langs", JSONArray().put(prefs.getString("lang:$series", "en") ?: "en"))
+                            .put("formats", JSONArray())
+                        call(token, "/user/series/$seriesId", payload)
+                        settle(
+                            item.copy(
+                                state = SendState.SENT, error = null, at = System.currentTimeMillis(),
+                                sentStatus = status, sentScore = if (payload.has("score")) payload.getDouble("score") else null,
+                                sentNote = note, sentVolumesRead = reading.volumesRead,
+                            ),
+                        )
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: IOException) {
+                    later(context.getString(R.string.ranobe_no_connection))
+                    return false
+                } catch (e: RanobeHttpException) {
+                    if (e.code == 429 || e.code >= 500) {
+                        later(context.getString(R.string.ranobe_server_busy))
+                        return false
+                    }
+                    if (e.code == 401 || e.code == 403) {
+                        // The token is wrong for everything: show it on all waiting lines, "send again" fixes them.
+                        RanobeOutbox.all(context).filter { it.state == SendState.WAITING }.forEach {
+                            RanobeOutbox.put(context, it.copy(state = SendState.FAILED, error = context.getString(R.string.ranobe_token_rejected)))
+                        }
+                        return true
+                    }
+                    failed(e.message.orEmpty())
+                } catch (e: Exception) {
+                    failed(e.message ?: context.getString(R.string.ranobe_failed))
                 }
-                done(message)
-            } catch (e: Exception) {
-                done(context.getString(R.string.ranobe_error, e.message ?: ""))
             }
         }
+        RanobeOutbox.prune(context)
         return true
     }
 }

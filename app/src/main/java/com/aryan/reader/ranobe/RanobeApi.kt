@@ -80,7 +80,8 @@ import org.json.JSONObject
 /** Talks to the RanobeDB API and matches your volumes with the site's volumes. */
 private const val BASE = "https://ranobedb.org/api/v0"
 
-internal class RanobeHttpException(val code: Int, path: String) : RuntimeException("HTTP $code · $path")
+internal class RanobeHttpException(val code: Int, path: String, detail: String = "") :
+    RuntimeException("HTTP $code · $path" + if (detail.isBlank()) "" else " · $detail")
 
 internal class RemoteVolume(val id: Int, val title: String, val number: Int, val special: Boolean)
 
@@ -155,7 +156,11 @@ internal suspend fun call(token: String, path: String, body: JSONObject? = null)
         }
         val code = connection.responseCode
         if (code == 429) RanobeRateLimit.pause(connection.getHeaderField("Retry-After")?.toLongOrNull() ?: 60L)
-        if (code !in 200..299) throw RanobeHttpException(code, path)
+        if (code !in 200..299) {
+            // The site says which field it rejected; without that a 400 cannot be understood.
+            val detail = runCatching { connection.errorStream?.bufferedReader()?.use { it.readText() } }.getOrNull()
+            throw RanobeHttpException(code, path, detail.orEmpty().take(200))
+        }
         JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
     } finally {
         connection.disconnect()
@@ -170,7 +175,7 @@ internal fun JSONArray.remotes() = (0 until length()).map {
 internal fun entry(status: String, stars: Double?, notes: String? = null) = JSONObject()
     .put("readingStatus", status)
     .put("selectedCustLabels", JSONArray())
-    .apply { if (!notes.isNullOrBlank()) put("notes", notes) }
+    .apply { clampNote(notes)?.let { put("notes", it) } }
     .apply { if (stars != null) put("score", (stars * 2).coerceIn(1.0, 10.0).let { (it * 10).roundToInt() / 10.0 }) }
 
 internal fun RecentFileItem.isRead() = (progressPercentage ?: 0f) >= 99f

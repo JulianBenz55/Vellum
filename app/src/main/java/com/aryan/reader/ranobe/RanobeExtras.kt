@@ -91,6 +91,7 @@ internal fun RanobeAccountPage(prefs: SharedPreferences) {
     }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item(key = "outbox") { RanobeSendOverviewCard(null) }
         item(key = "account") {
             ElevatedCard(shape = MaterialTheme.shapes.extraLarge, modifier = Modifier.fillMaxWidth().animateContentSize()) {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

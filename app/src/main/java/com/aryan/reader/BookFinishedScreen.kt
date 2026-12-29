@@ -129,7 +129,7 @@ internal fun seriesPositionOf(current: RecentFileItem?, library: List<RecentFile
     return SeriesPosition(formatVolumeNumber(index), total, name, position / total.toFloat())
 }
 
-private fun animationsDisabled(context: android.content.Context): Boolean =
+internal fun animationsDisabled(context: android.content.Context): Boolean =
     EInkMode.enabled || runCatching {
         Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
     }.getOrDefault(false)

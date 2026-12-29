@@ -125,7 +125,7 @@ internal fun RanobeSyncSection(seriesName: String, unsorted: List<RecentFileItem
     val matches = localVolumes(seriesName, volumes).mapNotNull { local ->
         val volume = local.book
         val remote = matchVolume(books, seriesName, local.number, offset, local.special) ?: return@mapNotNull null
-        if (volume.isRead() || bookStars(volume.bookId) != null) volume to remote else null
+        if (volume.isRead() || bookStars(volume.bookId) != null || reviewNote(volume.bookId) != null) volume to remote else null
     }
 
     Surface(
@@ -157,26 +157,15 @@ internal fun RanobeSyncSection(seriesName: String, unsorted: List<RecentFileItem
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (message.isNotEmpty()) Text(message, color = MaterialTheme.colorScheme.primary)
-                prefs.getString("last:$seriesName", null)?.let { Text(stringResource(R.string.ranobe_last_auto, it), style = MaterialTheme.typography.bodySmall) }
-                Button(modifier = Modifier.fillMaxWidth(), enabled = !busy && books.isNotEmpty() && matches.isNotEmpty(), onClick = {
-                task {
-                    matches.forEachIndexed { i, (volume, remote) ->
-                        message = context.getString(R.string.ranobe_sending, i + 1, matches.size)
-                        val status = if (volume.isRead()) "Finished" else "Reading"
-                        call(token, "/user/book/${remote.id}", entry(status, bookStars(volume.bookId)?.toDouble(), reviewNote(volume.bookId)))
-                    }
-                    // SP-Bände zählen nicht für den Lesestand der Hauptreihe.
-                    val main = volumes.filter { !isSpecialBook(seriesName, it) }
-                    val read = main.count { it.isRead() }
-                    val complete = read == main.size && main.size >= books.count { it.special == isSpecialName(seriesName) }
-                    val body = entry(if (complete) "Finished" else "Reading", seriesStarValue(seriesName, volumes))
-                        .put("volumes_read", read)
-                        .put("langs", JSONArray().put(lang))
-                        .put("formats", JSONArray())
-                    call(token, "/user/series/$seriesId", body)
-                    message = context.getString(R.string.ranobe_transferred, matches.size)
-                }
-                }) { Text(stringResource(R.string.ranobe_sync_now)) }
+                RanobeSendOverviewCard(seriesName)
+                Button(
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy && token.isNotBlank() && (matches.isNotEmpty() || seriesStarValue(seriesName, volumes) != null),
+                    onClick = {
+                        message = ""
+                        RanobeAutoSync.syncSeries(context, seriesName, volumes)
+                    },
+                ) { Text(stringResource(R.string.ranobe_sync_now)) }
                 Text(
                     stringResource(R.string.ranobe_overwrites_warning),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,

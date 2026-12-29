@@ -13,3 +13,7 @@
 
 Rules: UI files do not call the network; the loader in `RanobeHubData.kt` does. Shared look comes from `designsystem`.
 Data rules: the screen is always built from the store; the sync only changes records. Released volumes are never asked again; series are refreshed after 12 h (manual: 30 min). Offline stops the run early and keeps everything.
+
+Sending: `RanobeAutoSync.kt` queues volumes and series entries in `RanobeOutbox.kt`, a worker sends them;
+`RanobeSendRules.kt` holds the pure rules and `RanobeSendStatus.kt` the overview. Every PUT replaces the
+whole entry on the site, so status, rating and note always travel together.
