@@ -45,6 +45,9 @@ val Icons.AutoMirrored.Filled.Sort: ImageVector
 val Icons.AutoMirrored.Filled.Undo: ImageVector
     get() = VellumAutoMirroredFilledIcons.undo
 
+val Icons.AutoMirrored.Filled.Send: ImageVector
+    get() = VellumAutoMirroredFilledIcons.send
+
 val Icons.AutoMirrored.Filled.VolumeUp: ImageVector
     get() = VellumAutoMirroredFilledIcons.volumeUp
 
@@ -213,6 +216,20 @@ private object VellumAutoMirroredFilledIcons {
             autoMirror = true,
             paths = listOf(
                 """M280,760L280,680L564,680Q627,680 673.5,640Q720,600 720,540Q720,480 673.5,440Q627,400 564,400L312,400L416,504L360,560L160,360L360,160L416,216L312,320L564,320Q661,320 730.5,383Q800,446 800,540Q800,634 730.5,697Q661,760 564,760L280,760Z"""
+            )
+        )
+    }
+
+    val send: ImageVector by lazy {
+        materialIcon(
+            name = "Send",
+            defaultWidth = 24f,
+            defaultHeight = 24f,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+            autoMirror = true,
+            paths = listOf(
+                """M2.01,21L23,12L2.01,3L2,10L17,12L2,14L2.01,21Z"""
             )
         )
     }
