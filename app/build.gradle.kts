@@ -255,6 +255,8 @@ dependencies {
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material3)
+    // Ranobe send-status UI uses the extended Send and Warning Material icons.
+    implementation("androidx.compose.material:material-icons-extended")
     implementation(libs.androidx.material3.window.size.class1.android)
     implementation(libs.androidx.credentials)
 
