@@ -33,6 +33,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import java.io.File
@@ -88,7 +89,7 @@ fun VellumStarBadge(halfStars: Int, modifier: Modifier = Modifier, framed: Boole
 
 /** A check mark in a circle that pops in and draws itself. [progress] runs 0..1. */
 @Composable
-fun VellumCheckBadge(progress: Float, modifier: Modifier = Modifier) {
+fun VellumCheckBadge(progress: Float, modifier: Modifier = Modifier, strokeWidth: Dp = 5.dp) {
     val ok = MaterialTheme.colorScheme.primary
     val onOk = MaterialTheme.colorScheme.onPrimary
     Canvas(modifier) {
@@ -103,7 +104,7 @@ fun VellumCheckBadge(progress: Float, modifier: Modifier = Modifier) {
             val measure = androidx.compose.ui.graphics.PathMeasure().apply { setPath(p, false) }
             val out = androidx.compose.ui.graphics.Path()
             measure.getSegment(0f, measure.length * draw, out, true)
-            drawPath(out, onOk, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 5.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            drawPath(out, onOk, style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokeWidth.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
     }
 }
 

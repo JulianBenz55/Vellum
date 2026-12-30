@@ -413,7 +413,6 @@ internal fun CollageTile(shelf: Shelf, onClick: () -> Unit, modifier: Modifier =
 @Composable
 internal fun FolderTile(shelf: Shelf, onClick: () -> Unit, modifier: Modifier = Modifier, cellWidth: androidx.compose.ui.unit.Dp? = null) {
     val f = (cellWidth ?: 108.dp) / 108.dp
-    val scheme = MaterialTheme.colorScheme
     val covers = remember(shelf.id, shelf.books) { shelf.books.take(2) }
     Column(
         modifier = modifier
@@ -421,31 +420,38 @@ internal fun FolderTile(shelf: Shelf, onClick: () -> Unit, modifier: Modifier = 
             .pressableTile(onClick = onClick, shape = TileShape)
             .padding(6.dp),
     ) {
-        Box(Modifier.width(96.dp * f).height(80.dp * f)) {
-            Box(
-                Modifier
-                    .width(40.dp * f)
-                    .height(14.dp * f)
-                    .background(scheme.surfaceContainerHighest, RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp)),
-            )
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .padding(top = 10.dp)
-                    .background(scheme.surfaceContainerHigh, RoundedCornerShape(topEnd = 12.dp, bottomStart = 12.dp, bottomEnd = 12.dp)),
-            )
-            covers.asReversed().forEachIndexed { k, item ->
-                ThemedBookCover(
-                    item = item,
-                    contentDescription = null,
-                    modifier = Modifier
-                        .padding(start = ((10 + (covers.size - 1 - k) * 20) * f).dp, top = ((18 + (covers.size - 1 - k) * 4) * f).dp)
-                        .width(34.dp * f)
-                        .aspectRatio(2f / 3f)
-                        .clip(RoundedCornerShape(4.dp)),
-                )
-            }
-        }
+        FolderArt(covers, f)
         TileLabels(title = shelf.name, subtitle = unifiedShelfCountLabel(shelf), center = false)
+    }
+}
+
+/** The folder with tab and up to two covers looking out of it; [f] scales the 96 x 80 dp drawing. */
+@Composable
+internal fun FolderArt(covers: List<RecentFileItem>, f: Float) {
+    val scheme = MaterialTheme.colorScheme
+    Box(Modifier.width(96.dp * f).height(80.dp * f)) {
+        Box(
+            Modifier
+                .width(40.dp * f)
+                .height(14.dp * f)
+                .background(scheme.surfaceContainerHighest, RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp)),
+        )
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(top = 10.dp)
+                .background(scheme.surfaceContainerHigh, RoundedCornerShape(topEnd = 12.dp, bottomStart = 12.dp, bottomEnd = 12.dp)),
+        )
+        covers.asReversed().forEachIndexed { k, item ->
+            ThemedBookCover(
+                item = item,
+                contentDescription = null,
+                modifier = Modifier
+                    .padding(start = ((10 + (covers.size - 1 - k) * 20) * f).dp, top = ((18 + (covers.size - 1 - k) * 4) * f).dp)
+                    .width(34.dp * f)
+                    .aspectRatio(2f / 3f)
+                    .clip(RoundedCornerShape(4.dp)),
+            )
+        }
     }
 }

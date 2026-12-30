@@ -20,6 +20,9 @@ package com.aryan.reader
 import com.aryan.reader.shared.ui.FinishedCheck
 import com.aryan.reader.shared.ui.ReadingBar
 import android.os.SystemClock
+import com.aryan.reader.designsystem.VellumCheckBadge
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.layout.offset
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -398,6 +401,21 @@ internal fun SeriesShelfScreen(
 
 // --------------------------------------------------------------------------------------------- hero
 
+/** The check of the "finished reading" page: the circle pops up and the tick draws itself. */
+@Composable
+private fun SeriesDoneBadge(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val calm = remember { animationsDisabled(context) }
+    val progress = remember { Animatable(if (calm) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        if (!calm) {
+            kotlinx.coroutines.delay(350)
+            progress.animateTo(1f, tween(500, easing = FastOutSlowInEasing))
+        }
+    }
+    VellumCheckBadge(progress.value, modifier.size(36.dp), strokeWidth = 3.5.dp)
+}
+
 @Composable
 private fun SeriesHero(
     shelf: Shelf,
@@ -453,7 +471,10 @@ private fun SeriesHero(
                         val item = volumes.firstOrNull { it.bookId == id } ?: cover
                         ThemedBookCover(item = item, contentDescription = null, modifier = Modifier.fillMaxSize())
                     }
-                            if (seriesPercent == 100) FinishedCheck(Modifier.align(Alignment.BottomEnd).padding(6.dp))
+                            if (seriesPercent == 100) {
+                                // Hangs on the corner so it hardly covers the artwork.
+                                SeriesDoneBadge(Modifier.align(Alignment.BottomEnd).offset(x = 16.dp, y = 16.dp))
+                            }
                         }
                         if (seriesPercent != null && seriesPercent < 100) ReadingBar(seriesPercent, Modifier.padding(top = 6.dp))
                     }

@@ -3485,4 +3485,15 @@
     <string name="opds_copy_link">Copy link</string>
     <string name="opds_saved_catalogs">Saved catalogs (%1$d)</string>
     <string name="folders_saved">Your folders (%1$d)</string>
+    <string name="opds_optional">optional</string>
+    <string name="opds_load_more">Load more</string>
+    <string name="desktop_opds_selected">Selected</string>
+    <string name="opds_download_location">Download location</string>
+    <string name="opds_download_location_app_storage">App storage</string>
+    <string name="opds_download_location_app_storage_desc">Saved inside the app\'s library storage</string>
+    <string name="opds_download_location_local_folder">Local folder</string>
+    <string name="opds_download_location_local_folder_desc">Local folder</string>
+    <string name="opds_download_location_no_folder_hint">Add a local folder in Library to save downloads there.</string>
+    <string name="folder_cloud_choose_place">Choose where to keep this folder</string>
+    <string name="folder_cloud_in_drive_hint">This folder is in Drive. Choose Keep in Vellum to add its books here.</string>
 </resources>

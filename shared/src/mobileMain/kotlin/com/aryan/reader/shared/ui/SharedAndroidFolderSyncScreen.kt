@@ -143,6 +143,8 @@ fun SharedAndroidFolderSyncScreen(
     onCloudFolderSettingsClick: (() -> Unit)? = null,
     onOpenIncomingCloudFolder: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
+    /** Picture at the start of a folder card; the default is the letter tile. */
+    folderPreview: @Composable (SyncedFolder) -> Unit = { SharedSiteTile(it.name) },
 ) {
     var editingFolder by remember { mutableStateOf<SyncedFolder?>(null) }
     var disablingFolder by remember { mutableStateOf<SyncedFolder?>(null) }
@@ -197,6 +199,7 @@ fun SharedAndroidFolderSyncScreen(
                         SharedAndroidFolderCard(
                             folder = folder,
                             stats = statsByFolderUri[folder.uriString] ?: SharedAndroidFolderStats(),
+                            preview = folderPreview,
                             strings = strings,
                             lastScanText = if (folder.lastScanTime == 0L) strings.never else formatLastScan(folder.lastScanTime),
                             cloudStatus = cloudFolderStatus(
@@ -306,6 +309,7 @@ private fun SharedFolderHero(
 private fun SharedAndroidFolderCard(
     folder: SyncedFolder,
     stats: SharedAndroidFolderStats,
+    preview: @Composable (SyncedFolder) -> Unit,
     strings: SharedAndroidFolderSyncStrings,
     lastScanText: String,
     cloudStatus: String?,
@@ -324,13 +328,13 @@ private fun SharedAndroidFolderCard(
         Column(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 12.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    SharedSiteTile(folder.name)
+                    preview(folder)
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text(folder.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (folder.isCloudPlaceholder) {
                             Text(
-                                "Choose where to keep this folder",
+                                readerString("folder_cloud_choose_place", "Choose where to keep this folder"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -378,7 +382,7 @@ private fun SharedAndroidFolderCard(
             if (folder.isCloudPlaceholder) {
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "This folder is in Drive. Choose Keep in Vellum to add its books here.",
+                    readerString("folder_cloud_in_drive_hint", "This folder is in Drive. Choose Keep in Vellum to add its books here."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

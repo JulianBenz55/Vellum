@@ -18,11 +18,6 @@
 package com.aryan.reader.shared.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -42,7 +37,6 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -60,6 +54,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -70,24 +65,34 @@ internal fun sharedOpdsHost(url: String): String =
     url.substringAfter("://").substringBefore('/').substringAfter('@').removePrefix("www.").ifBlank { url }
 
 /**
- * Top of the catalog area: enter an address right here, like on the "From web browser" page.
- * [onQuickAdd] saves a catalog without sign-in; [onOpenDialog] opens the full form with sign-in fields.
+ * Top of the catalog area: the whole form right here. Only the address is required; name,
+ * user name and password are optional.
  */
 @Composable
 internal fun SharedOpdsAddressCard(
-    onQuickAdd: (name: String, url: String) -> Unit,
-    onOpenDialog: (name: String, url: String) -> Unit,
+    onAdd: (name: String, url: String, username: String?, password: String?) -> Unit,
 ) {
     var url by rememberSaveable { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }
+    var username by rememberSaveable { mutableStateOf("") }
+    // Not saveable on purpose: a password does not belong in the saved instance state.
+    var password by remember { mutableStateOf("") }
     var hintShown by rememberSaveable { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
+    val optional = readerString("opds_optional", "optional")
 
-    fun quickAdd() {
+    fun add() {
         if (url.isBlank()) return
-        onQuickAdd(name.trim().ifBlank { sharedOpdsHost(url.trim()) }, url.trim())
+        onAdd(
+            name.trim().ifBlank { sharedOpdsHost(url.trim()) },
+            url.trim(),
+            username.trim().ifBlank { null },
+            password.ifBlank { null },
+        )
         url = ""
         name = ""
+        username = ""
+        password = ""
     }
 
     SharedHeroCard {
@@ -126,31 +131,40 @@ internal fun SharedOpdsAddressCard(
                     }
                 }
             },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { quickAdd() }),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
             modifier = Modifier.fillMaxWidth(),
         )
-        AnimatedVisibility(
-            visible = url.isNotBlank(),
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text(readerString("catalog_name", "Catalog name")) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(24.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Button(onClick = { quickAdd() }, modifier = Modifier.fillMaxWidth()) {
-                    Text(readerString("opds_quick_add", "Save catalog"), maxLines = 1)
-                }
-            }
-        }
-        FilledTonalButton(onClick = { onOpenDialog(name, url) }, modifier = Modifier.fillMaxWidth()) {
-            Text(readerString("fab_add_catalog", "Add catalog"), maxLines = 1)
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            label = { Text("${readerString("catalog_name", "Catalog name")} ($optional)") },
+            singleLine = true,
+            shape = RoundedCornerShape(24.dp),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = username,
+            onValueChange = { username = it },
+            label = { Text("${readerString("username", "Username")} ($optional)") },
+            singleLine = true,
+            shape = RoundedCornerShape(24.dp),
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Next),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = password,
+            onValueChange = { password = it },
+            label = { Text("${readerString("password", "Password")} ($optional)") },
+            singleLine = true,
+            shape = RoundedCornerShape(24.dp),
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { add() }),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Button(onClick = { add() }, enabled = url.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+            Text(readerString("opds_quick_add", "Save catalog"), maxLines = 1)
         }
     }
 }

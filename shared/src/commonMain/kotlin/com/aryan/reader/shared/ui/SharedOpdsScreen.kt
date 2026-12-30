@@ -131,7 +131,6 @@ fun SharedOpdsScreen(
     var showFollowed by remember { mutableStateOf(false) }
     var selectedEntry by remember { mutableStateOf<OpdsEntry?>(null) }
     var showCatalogDialog by remember { mutableStateOf(false) }
-    var prefill by remember { mutableStateOf("" to "") }
     var editingCatalog by remember { mutableStateOf<OpdsCatalog?>(null) }
     var catalogToDelete by remember { mutableStateOf<OpdsCatalog?>(null) }
 
@@ -154,15 +153,9 @@ fun SharedOpdsScreen(
                 onDeleteCatalog = { catalogToDelete = it },
                 onAddCatalog = {
                     editingCatalog = null
-                    prefill = "" to ""
                     showCatalogDialog = true
                 },
-                onQuickAdd = { name, url -> onAddCatalog(name, url, null, null) },
-                onAddCatalogPrefilled = { name, url ->
-                    editingCatalog = null
-                    prefill = name to url
-                    showCatalogDialog = true
-                },
+                onSaveFromCard = onAddCatalog,
                 mobileLayout = mobileLayout
             )
         } else {
@@ -228,8 +221,6 @@ fun SharedOpdsScreen(
     if (showCatalogDialog) {
         SharedOpdsCatalogDialog(
             catalog = editingCatalog,
-            initialTitle = prefill.first,
-            initialUrl = prefill.second,
             onDismiss = {
                 showCatalogDialog = false
                 editingCatalog = null
@@ -334,8 +325,7 @@ private fun SharedOpdsCatalogList(
     onEditCatalog: (OpdsCatalog) -> Unit,
     onDeleteCatalog: (OpdsCatalog) -> Unit,
     onAddCatalog: () -> Unit,
-    onQuickAdd: (String, String) -> Unit,
-    onAddCatalogPrefilled: (String, String) -> Unit,
+    onSaveFromCard: (String, String, String?, String?) -> Unit,
     mobileLayout: Boolean
 ) {
     if (mobileLayout) {
@@ -351,7 +341,7 @@ private fun SharedOpdsCatalogList(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item(key = "address") {
-                    SharedEntrance(0) { SharedOpdsAddressCard(onQuickAdd, onAddCatalogPrefilled) }
+                    SharedEntrance(0) { SharedOpdsAddressCard(onSaveFromCard) }
                 }
                 if (followedSummary != null) {
                     item(key = "followed") {
@@ -605,7 +595,10 @@ private fun SharedOpdsFeedView(
                                 onClick = onLoadNextPage,
                                 enabled = !state.isLoading
                             ) {
-                                Text(if (state.isLoading) "Loading..." else "Load more")
+                                Text(
+                                    if (state.isLoading) readerString("status_loading", "Loading...")
+                                    else readerString("opds_load_more", "Load more"),
+                                )
                             }
                         }
                     }
@@ -1347,13 +1340,11 @@ private fun SharedOpdsMetadataColumn(label: String, value: String, modifier: Mod
 @Composable
 private fun SharedOpdsCatalogDialog(
     catalog: OpdsCatalog?,
-    initialTitle: String,
-    initialUrl: String,
     onDismiss: () -> Unit,
     onSave: (String, String, String?, String?) -> Unit
 ) {
-    var title by remember(catalog) { mutableStateOf(catalog?.title ?: initialTitle) }
-    var url by remember(catalog) { mutableStateOf(catalog?.url ?: initialUrl) }
+    var title by remember(catalog) { mutableStateOf(catalog?.title.orEmpty()) }
+    var url by remember(catalog) { mutableStateOf(catalog?.url.orEmpty()) }
     var username by remember(catalog) { mutableStateOf(catalog?.username.orEmpty()) }
     var password by remember(catalog) { mutableStateOf(catalog?.password.orEmpty()) }
     val isEditMode = catalog != null

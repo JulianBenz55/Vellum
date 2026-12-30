@@ -247,7 +247,15 @@ internal fun FolderSyncScreen(
                 )
             }
     }
+    // Two covers per folder for the preview; books with a real cover picture come first.
+    val folderCoversByUri = remember(allRecentFiles) {
+        allRecentFiles.asSequence()
+            .filter { it.sourceFolderUri != null && !it.isDeleted }
+            .groupBy { it.sourceFolderUri!! }
+            .mapValues { (_, files) -> files.sortedBy { it.coverImagePath.isNullOrBlank() }.take(2) }
+    }
     com.aryan.reader.shared.ui.SharedAndroidFolderSyncScreen(
+        folderPreview = { folder -> FolderArt(folderCoversByUri[folder.uriString].orEmpty(), 0.75f) },
         folders = syncedFolders,
         statsByFolderUri = folderStatsByUri,
         syncableFileTypes = ANDROID_SYNCABLE_FILE_TYPES.toList(),

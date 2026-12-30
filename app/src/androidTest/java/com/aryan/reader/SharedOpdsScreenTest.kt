@@ -3,7 +3,6 @@ package com.aryan.reader
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.aryan.reader.shared.opds.SharedOpdsScreenState
 import com.aryan.reader.shared.ui.SharedOpdsScreen
@@ -16,7 +15,7 @@ class SharedOpdsScreenTest {
     @get:Rule val composeTestRule = createComposeRule()
 
     @Test
-    fun mobileCatalogListOwnsAddCatalogFabAndDialog() {
+    fun mobileCatalogListShowsInlineFormWithOptionalFields() {
         composeTestRule.setContent {
             MaterialTheme {
                 SharedOpdsScreen(
@@ -40,8 +39,9 @@ class SharedOpdsScreenTest {
             }
         }
 
-        // The FAB merges its label into the clickable node, so the label is only in the unmerged tree.
-        composeTestRule.onNodeWithText("Add catalog", useUnmergedTree = true).performClick()
-        composeTestRule.onNodeWithText("Add OPDS catalog", useUnmergedTree = true).assertExists()
+        composeTestRule.onNodeWithText("Catalog address", useUnmergedTree = true).assertExists()
+        composeTestRule.onNodeWithText("Username (optional)", useUnmergedTree = true).assertExists()
+        composeTestRule.onNodeWithText("Password (optional)", useUnmergedTree = true).assertExists()
+        composeTestRule.onNodeWithText("Add catalog", useUnmergedTree = true).assertDoesNotExist()
     }
 }

@@ -2820,4 +2820,15 @@
     <string name="opds_copy_link">Link kopieren</string>
     <string name="opds_saved_catalogs">Gespeicherte Kataloge (%1$d)</string>
     <string name="folders_saved">Deine Ordner (%1$d)</string>
+    <string name="opds_optional">optional</string>
+    <string name="opds_load_more">Mehr laden</string>
+    <string name="desktop_opds_selected">Ausgewählt</string>
+    <string name="opds_download_location">Speicherort für Downloads</string>
+    <string name="opds_download_location_app_storage">App-Speicher</string>
+    <string name="opds_download_location_app_storage_desc">Wird im Bibliotheksspeicher der App gespeichert</string>
+    <string name="opds_download_location_local_folder">Lokaler Ordner</string>
+    <string name="opds_download_location_local_folder_desc">Lokaler Ordner</string>
+    <string name="opds_download_location_no_folder_hint">Füge in der Bibliothek einen lokalen Ordner hinzu, um Downloads dort zu speichern.</string>
+    <string name="folder_cloud_choose_place">Wähle, wo dieser Ordner gespeichert wird</string>
+    <string name="folder_cloud_in_drive_hint">Dieser Ordner liegt in Drive. Wähle „In Vellum behalten“, um seine Bücher hier hinzuzufügen.</string>
 </resources>
