@@ -1,6 +1,22 @@
 package com.aryan.reader.shared.ui
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -134,36 +150,67 @@ fun SharedTabsMenuButton(
     }
     if (tabs.isEmpty()) return
 
-    val caretRotation by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        label = "tabsCaret",
+    val bouncy = spring<Float>(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
+    val caretRotation by animateFloatAsState(if (expanded) 180f else 0f, bouncy, label = "tabsCaret")
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(if (pressed) 0.92f else 1f, bouncy, label = "tabsPress")
+    val scheme = MaterialTheme.colorScheme
+    val container by animateColorAsState(if (expanded) scheme.primary else scheme.secondaryContainer, tween(250), label = "tabsContainer")
+    val content by animateColorAsState(if (expanded) scheme.onPrimary else scheme.onSecondaryContainer, tween(250), label = "tabsContent")
+    // Material 3 expressive shape morph: a pill that squares up while the panel is open.
+    val corner by animateDpAsState(
+        if (expanded || pressed) 12.dp else 20.dp,
+        spring(stiffness = Spring.StiffnessMediumLow),
+        label = "tabsCorner",
     )
+    val shape = RoundedCornerShape(corner)
     Box(modifier) {
         Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = MaterialTheme.colorScheme.onSurface,
+            shape = shape,
+            color = container,
+            contentColor = content,
             modifier = Modifier
                 .testTag("HomeTabsButton")
                 .semantics { contentDescription = openTabsDescription }
-                .clip(CircleShape)
-                .clickable { expanded = !expanded },
+                .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+                .clip(shape)
+                .clickable(interactionSource = interaction, indication = LocalIndication.current) { expanded = !expanded },
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                modifier = Modifier.heightIn(min = 40.dp).padding(start = 8.dp, end = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    label,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                )
-                Spacer(Modifier.width(6.dp))
+                // Two stacked cards with the number of open tabs; the number rolls when it changes.
+                Box(Modifier.size(26.dp)) {
+                    Box(
+                        Modifier.align(Alignment.TopEnd).size(21.dp)
+                            .graphicsLayer { rotationZ = caretRotation / 15f }
+                            .background(content.copy(alpha = 0.35f), RoundedCornerShape(6.dp)),
+                    )
+                    Box(
+                        Modifier.align(Alignment.BottomStart).size(22.dp).background(content, RoundedCornerShape(6.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        AnimatedContent(
+                            targetState = tabs.size,
+                            transitionSpec = {
+                                val up = if (targetState > initialState) 1 else -1
+                                (slideInVertically { it * up } + fadeIn()) togetherWith (slideOutVertically { -it * up } + fadeOut())
+                            },
+                            label = "tabsCount",
+                        ) { count ->
+                            Text(count.toString(), color = container, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Spacer(Modifier.width(4.dp))
                 Icon(
                     Icons.Default.KeyboardArrowDown,
                     contentDescription = null,
-                    modifier = Modifier.size(16.dp).rotate(caretRotation),
+                    modifier = Modifier.size(18.dp).rotate(caretRotation),
                 )
             }
         }
@@ -460,12 +507,20 @@ private fun OpenTabsGroup(
     ) {
         items(orderedTabs, key = { it.bookId }) { tab ->
             val isDragged = dragState.draggedItemId == tab.bookId
+            // Rows slide in one after another when the panel opens.
+            val appear = remember { Animatable(0f) }
+            LaunchedEffect(Unit) {
+                delay(45L * orderedTabs.indexOf(tab).coerceIn(0, OpenTabsVisibleRows))
+                appear.animateTo(1f, spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow))
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(if (isDragged) Modifier else Modifier.animateItem())
                     .zIndex(if (isDragged) 1f else 0f)
                     .graphicsLayer {
+                        alpha = appear.value.coerceIn(0f, 1f)
+                        translationX = (1f - appear.value) * 32.dp.toPx()
                         if (isDragged) {
                             translationY = dragState.dragOffset.y
                             scaleX = 1.03f

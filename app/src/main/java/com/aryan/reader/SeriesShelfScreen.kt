@@ -401,19 +401,60 @@ internal fun SeriesShelfScreen(
 
 // --------------------------------------------------------------------------------------------- hero
 
-/** The check of the "finished reading" page: the circle pops up and the tick draws itself. */
+/**
+ * The check of the "finished reading" page, scaled to a cover of [coverWidth]. That page uses a
+ * 52 dp badge on a 158 dp cover, hanging 12 dp over the corner; the same ratios apply here.
+ */
 @Composable
-private fun SeriesDoneBadge(modifier: Modifier = Modifier) {
+internal fun SeriesDoneBadge(coverWidth: androidx.compose.ui.unit.Dp, progress: Float, modifier: Modifier = Modifier) {
+    val size = coverWidth * (52f / 158f)
+    val overhang = size * (12f / 52f)
+    VellumCheckBadge(progress, modifier.offset(x = overhang, y = overhang).size(size), strokeWidth = size * (5f / 52f))
+}
+
+/** 0..1 once, with the timing of the "finished reading" page. Scrolling back does not replay it. */
+@Composable
+internal fun rememberSeriesDoneEntrance(): Float {
     val context = LocalContext.current
-    val calm = remember { animationsDisabled(context) }
-    val progress = remember { Animatable(if (calm) 1f else 0f) }
+    var played by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    val t = remember { Animatable(if (played || animationsDisabled(context)) 1f else 0f) }
     LaunchedEffect(Unit) {
-        if (!calm) {
-            kotlinx.coroutines.delay(350)
-            progress.animateTo(1f, tween(500, easing = FastOutSlowInEasing))
+        if (t.value < 1f) {
+            t.animateTo(1f, tween(1100, easing = FastOutSlowInEasing))
         }
+        played = true
     }
-    VellumCheckBadge(progress.value, modifier.size(36.dp), strokeWidth = 3.5.dp)
+    return t.value
+}
+
+/** A series cover; when [done], it rises and turns like on the "finished reading" page and gets the check. */
+@Composable
+internal fun FinishedSeriesCover(
+    done: Boolean,
+    coverWidth: androidx.compose.ui.unit.Dp,
+    modifier: Modifier = Modifier,
+    cover: @Composable () -> Unit,
+) {
+    if (!done) {
+        Box(modifier) { cover() }
+        return
+    }
+    val t = rememberSeriesDoneEntrance()
+    Box(
+        modifier.graphicsLayer {
+            val ease = 1f - (1f - t) * (1f - t) * (1f - t)
+            val scale = coverWidth / 158.dp
+            alpha = (t * 2.5f).coerceIn(0f, 1f)
+            translationY = (1f - ease) * 48.dp.toPx() * scale
+            scaleX = 0.82f + 0.18f * ease
+            scaleY = scaleX
+            rotationY = (1f - ease) * -28f
+            cameraDistance = 14f * density
+        },
+    ) {
+        cover()
+        SeriesDoneBadge(coverWidth, ((t - 0.55f) / 0.45f).coerceIn(0f, 1f), Modifier.align(Alignment.BottomEnd))
+    }
 }
 
 @Composable
@@ -457,7 +498,7 @@ private fun SeriesHero(
                 if (cover != null) {
                     val seriesPercent = seriesCoverPercent(volumes)
                     Column(Modifier.width(104.dp)) {
-                        Box {
+                        FinishedSeriesCover(done = seriesPercent == 100, coverWidth = 104.dp) {
                     Crossfade(
                         targetState = cover.bookId,
                         modifier = Modifier
@@ -471,10 +512,6 @@ private fun SeriesHero(
                         val item = volumes.firstOrNull { it.bookId == id } ?: cover
                         ThemedBookCover(item = item, contentDescription = null, modifier = Modifier.fillMaxSize())
                     }
-                            if (seriesPercent == 100) {
-                                // Hangs on the corner so it hardly covers the artwork.
-                                SeriesDoneBadge(Modifier.align(Alignment.BottomEnd).offset(x = 16.dp, y = 16.dp))
-                            }
                         }
                         if (seriesPercent != null && seriesPercent < 100) ReadingBar(seriesPercent, Modifier.padding(top = 6.dp))
                     }

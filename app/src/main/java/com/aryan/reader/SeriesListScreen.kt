@@ -17,7 +17,6 @@
  */
 package com.aryan.reader
 
-import com.aryan.reader.shared.ui.FinishedCheck
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -270,16 +269,17 @@ private fun SeriesBanner(
             ) {
                 if (featured != null) {
                     val seriesPercent = seriesCoverPercent(volumes)
-                    Box(
-                        Modifier
-                            .width(116.dp)
-                            .aspectRatio(2f / 3f)
-                            .shadow(6.dp, RoundedCornerShape(12.dp))
-                            .clip(RoundedCornerShape(12.dp))
-                            .pressableTile(onClick = { onCoverClick(featured) }, shape = RoundedCornerShape(12.dp)),
-                    ) {
-                        ThemedBookCover(item = featured, contentDescription = null, modifier = Modifier.fillMaxSize())
-                        if (seriesPercent == 100) FinishedCheck(Modifier.align(Alignment.BottomEnd).padding(6.dp))
+                    FinishedSeriesCover(done = seriesPercent == 100, coverWidth = 116.dp) {
+                        Box(
+                            Modifier
+                                .width(116.dp)
+                                .aspectRatio(2f / 3f)
+                                .shadow(6.dp, RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(12.dp))
+                                .pressableTile(onClick = { onCoverClick(featured) }, shape = RoundedCornerShape(12.dp)),
+                        ) {
+                            ThemedBookCover(item = featured, contentDescription = null, modifier = Modifier.fillMaxSize())
+                        }
                     }
                 }
                 Column(Modifier.padding(start = 12.dp).weight(1f)) {

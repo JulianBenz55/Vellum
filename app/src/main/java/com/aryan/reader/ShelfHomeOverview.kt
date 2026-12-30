@@ -375,12 +375,13 @@ internal fun SeriesTile(shelf: Shelf, onClick: () -> Unit, modifier: Modifier = 
             }
             if (seriesPercent == 100) {
                 // Sits on the front cover and follows it while the stack fans out.
+                val t = rememberSeriesDoneEntrance()
                 Box(
                     Modifier
                         .graphicsLayer { translationX = 14.dp.toPx() * f * (covers.size - 1) * spread.value }
                         .width(58.dp * f)
                         .height(87.dp * f),
-                ) { FinishedCheck(Modifier.align(Alignment.BottomEnd).padding(4.dp)) }
+                ) { SeriesDoneBadge(58.dp * f, ((t - 0.55f) / 0.45f).coerceIn(0f, 1f), Modifier.align(Alignment.BottomEnd)) }
             }
         }
         Box(Modifier.fillMaxWidth().height(4.dp)) {
