@@ -134,9 +134,6 @@ fun SharedAndroidUnifiedTopBar(
                     } else {
                         IconButton(onClick = onMenu) { Icon(Icons.Default.Menu, drawerDescription) }
                     }
-                    // Keep the open-reader tabs at the leading edge of the app bar, beside
-                    // the navigation/app identity, rather than hiding them among profile actions.
-                    trailingActions()
                 }
             }
             if (searchQuery != null && !showingShelf) {
@@ -199,7 +196,10 @@ fun SharedAndroidUnifiedTopBar(
                 Spacer(Modifier.weight(1f))
             }
             SearchNeighbor(visible = !searchOpen, towardsStart = false) {
-                IconButton(onClick = onAccount, modifier = Modifier.testTag("UnifiedLibraryProfile")) { accountAvatar() }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    trailingActions()
+                    IconButton(onClick = onAccount, modifier = Modifier.testTag("UnifiedLibraryProfile")) { accountAvatar() }
+                }
             }
         }
     }
