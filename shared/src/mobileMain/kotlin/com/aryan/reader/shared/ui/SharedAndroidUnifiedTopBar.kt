@@ -128,12 +128,10 @@ fun SharedAndroidUnifiedTopBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SearchNeighbor(visible = !searchOpen, towardsStart = true) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (showingShelf) {
-                        IconButton(onClick = onBackFromShelf) { Icon(Icons.AutoMirrored.Filled.ArrowBack, backToShelvesDescription) }
-                    } else {
-                        IconButton(onClick = onMenu) { Icon(Icons.Default.Menu, drawerDescription) }
-                    }
+                if (showingShelf) {
+                    IconButton(onClick = onBackFromShelf) { Icon(Icons.AutoMirrored.Filled.ArrowBack, backToShelvesDescription) }
+                } else {
+                    IconButton(onClick = onMenu) { Icon(Icons.Default.Menu, drawerDescription) }
                 }
             }
             if (searchQuery != null && !showingShelf) {
