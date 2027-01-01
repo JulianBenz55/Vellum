@@ -162,7 +162,7 @@ internal fun NovelImportDialog(
                 sourceUrl = url
                 bookTitle = parsed.title
                 WebSourcesStore.learnNovelTitle(context, url, parsed.title)
-                val next = NovelProgress.next(context, url, parsed.chapters.map { it.url })
+                val next = NovelProgress.next(context, url, parsed.chapters)
                 selected = next?.selection ?: parsed.chapters.indices.toSet()
                 progressNote = next?.let {
                     if (it.selection.isEmpty()) context.getString(R.string.novel_progress_complete, it.lastIndex + 1)
@@ -198,7 +198,8 @@ internal fun NovelImportDialog(
     fun startDownload() {
         val current = toc ?: return
         val title = bookTitle.trim()
-        val chosen = current.chapters.filterIndexed { index, _ -> index in selected }
+        val picked = selected
+        val chosen = current.chapters.filterIndexed { index, _ -> index in picked }
         if (busy || title.isEmpty() || chosen.isEmpty()) return
         // A subset is a different book than the full novel: keep its EPUB identifier distinct.
         val identityKey = if (chosen.size == current.chapters.size) {
@@ -231,7 +232,7 @@ internal fun NovelImportDialog(
                     phase = NovelPhase.PREVIEW
                     error = context.getString(R.string.novel_error_none_downloaded)
                 } else {
-                    NovelProgress.record(context, sourceUrl, chosen.map { it.url })
+                    NovelProgress.record(context, sourceUrl, current.chapters, picked)
                     onImported(book.file)
                     if (book.failures > 0) {
                         Toast.makeText(

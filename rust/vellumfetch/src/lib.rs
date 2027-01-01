@@ -4,6 +4,7 @@
 mod blood;
 mod fetch;
 mod guard;
+mod progress;
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::time::Duration;
@@ -76,13 +77,7 @@ pub extern "system" fn Java_com_aryan_reader_webimport_NativeFetch_nativeFetch<'
 ) -> jbyteArray {
     let result = (|| -> jni::errors::Result<Vec<u8>> {
         let url: String = env.get_string(&url)?.into();
-        let mut pairs = Vec::new();
-        for i in 0..env.get_array_length(&headers)? {
-            let item = JString::from(env.get_object_array_element(&headers, i)?);
-            let text: String = env.get_string(&item)?.into();
-            env.delete_local_ref(item)?;
-            pairs.push(text);
-        }
+        let pairs = to_strings(&mut env, &headers)?;
         let request = fetch::Request {
             url: &url,
             headers: &pairs,
@@ -109,6 +104,39 @@ pub extern "system" fn Java_com_aryan_reader_webimport_NativeFetch_nativeAllowed
 ) -> jboolean {
     let url: Option<String> = env.get_string(&url).ok().map(Into::into);
     u8::from(url.is_some_and(|u| catch_unwind(|| guard::allowed(&u)).unwrap_or(false)))
+}
+
+fn to_strings(env: &mut JNIEnv, array: &JObjectArray) -> jni::errors::Result<Vec<String>> {
+    let mut strings = Vec::new();
+    for i in 0..env.get_array_length(array)? {
+        let item = JString::from(env.get_object_array_element(array, i)?);
+        let text: String = env.get_string(&item)?.into();
+        env.delete_local_ref(item)?;
+        strings.push(text);
+    }
+    Ok(strings)
+}
+
+/// Index of the last loaded chapter, -1: not found. `last_position` -1: do not guess by position.
+#[no_mangle]
+pub extern "system" fn Java_com_aryan_reader_webimport_NativeFetch_nativeLastLoaded<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    urls: JObjectArray<'local>,
+    titles: JObjectArray<'local>,
+    last_url: JString<'local>,
+    last_title: JString<'local>,
+    last_position: jint,
+) -> jint {
+    let result = (|| -> jni::errors::Result<Option<usize>> {
+        let urls = to_strings(&mut env, &urls)?;
+        let titles = to_strings(&mut env, &titles)?;
+        let last_url: String = env.get_string(&last_url)?.into();
+        let last_title: String = env.get_string(&last_title)?.into();
+        let position = usize::try_from(last_position).ok();
+        Ok(progress::last_loaded(&urls, &titles, &last_url, &last_title, position))
+    })();
+    result.ok().flatten().map_or(-1, |index| index as jint)
 }
 
 /// -1: Blood is not available.

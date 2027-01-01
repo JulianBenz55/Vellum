@@ -11,7 +11,8 @@ import java.nio.ByteBuffer
 
 /**
  * The Rust library (rust/vellumfetch): downloads with redirects, cookies and URL check, and the
- * bridge to the Blood functions (blood/vfblood). Every function has a Kotlin fallback.
+ * bridge to the Blood functions (blood/vfblood). Every function has a Kotlin fallback, except
+ * [lastLoaded].
  */
 internal object NativeFetch {
     /** False when the build has no Rust library (or in JVM tests): the Kotlin path is used. */
@@ -31,6 +32,13 @@ internal object NativeFetch {
     private external fun nativeAllowed(url: String): Boolean
     private external fun nativeChapterInfo(title: String): Long
     private external fun nativeCleanText(text: ByteArray): ByteArray?
+
+    private external fun nativeLastLoaded(urls: Array<String>, titles: Array<String>, lastUrl: String, lastTitle: String, lastPosition: Int): Int
+
+    /** Index of the last loaded chapter, or null if it is not in the list (or without Rust). */
+    fun lastLoaded(urls: List<String>, titles: List<String>, lastUrl: String, lastTitle: String, lastPosition: Int): Int? =
+        if (!available) null
+        else nativeLastLoaded(urls.toTypedArray(), titles.toTypedArray(), lastUrl, lastTitle, lastPosition).takeIf { it >= 0 }
 
     fun get(
         url: String,
