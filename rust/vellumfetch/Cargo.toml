@@ -11,6 +11,9 @@ crate-type = ["cdylib"]
 jni = "0.21"
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls", "http2", "gzip", "brotli"] }
 
+[dev-dependencies]
+libloading = "0.8"
+
 [profile.release]
 opt-level = 3
 lto = true

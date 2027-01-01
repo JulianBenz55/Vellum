@@ -1793,12 +1793,7 @@ private fun UnifiedLibraryDrawer(
                 onReadingStatsClick,
             )
             com.aryan.reader.ranobe.RanobeDrawerEntry(library, currentPage == LibraryPage.RANOBE, onRanobeClick)
-            NavigationDrawerItem(
-                label = { Text("Manga Passion") },
-                selected = currentPage == LibraryPage.MANGA_PASSION,
-                onClick = onMangaPassionClick,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
-            )
+            com.aryan.reader.mangapassion.MangaPassionDrawerEntry(currentPage == LibraryPage.MANGA_PASSION, onMangaPassionClick)
 
             Spacer(modifier = Modifier.height(16.dp))
             }

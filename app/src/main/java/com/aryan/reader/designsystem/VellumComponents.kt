@@ -132,7 +132,7 @@ fun VellumSeriesCard(
                                 rotationZ = 4f * i * spread
                             },
                         ) {
-                            if (shown[i].isNotEmpty()) AsyncImage(File(shown[i]), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            if (shown[i].isNotEmpty()) AsyncImage(if (shown[i].startsWith("http")) shown[i] else File(shown[i]), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                         }
                     }
                 }

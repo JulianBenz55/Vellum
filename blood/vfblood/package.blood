@@ -1,0 +1,5 @@
+Package {
+    name: "vfblood"
+    src: "."
+    ffi: Ffi { symbols: ["vf_*"] }
+}

@@ -2,6 +2,9 @@
 //! One pooled HTTP GET hop for the web-novel importer. See `NativeFetch.kt` for the wire format:
 //! [u32 BE head length][head lines][body]. Head line 1 is the status (-1 timeout, -2 error).
 
+#[cfg(test)]
+mod blood_test;
+
 use std::io::Read;
 use std::sync::OnceLock;
 use std::time::Duration;
