@@ -423,6 +423,9 @@ internal object NovelTocParser {
      */
     fun parseChapterList(html: String, pageUrl: String): NovelToc? {
         val doc = parse(html, pageUrl)
+        // webnovel.com names its chapters freely and groups them in volumes: guessing by title loses
+        // most of them, so its pages get their own rule.
+        webnovelBookId(pageUrl)?.let { return parseWebnovelCatalog(doc, pageUrl, it) }
         val links = collectLinks(doc, pageUrl)
 
         // Chapter-like links: recognizable chapter titles, or, when titles carry no numbers
@@ -467,6 +470,52 @@ internal object NovelTocParser {
             newestFirst = ordered !== contained,
             listKey = listKey(container),
             nextPage = nextPageUrl(doc, pageUrl),
+        )
+    }
+
+    // ------------------------------------------------------------------ webnovel.com
+
+    private val WEBNOVEL_BOOK_PATH = Regex("^(?:/[a-zA-Z]{2}(?:-[a-zA-Z]{2})?)?/book/([^/]+)(?:/([^/]+))?/?$")
+
+    /** `…/book/<slug>_<id>/…` → `<id>` (the slug may be missing or differ between links). */
+    private fun webnovelBookId(pageUrl: String): String? {
+        val url = try { URL(pageUrl) } catch (e: Exception) { return null }
+        val host = url.host.lowercase()
+        if (host != "webnovel.com" && !host.endsWith(".webnovel.com")) return null
+        return WEBNOVEL_BOOK_PATH.find(url.path)?.groupValues?.get(1)?.substringAfterLast('_')
+    }
+
+    /**
+     * Every chapter of every volume, in document order. Returns `null` for any other page of the book:
+     * the book page only links a few chapters, which must never pass as the complete list.
+     */
+    private fun parseWebnovelCatalog(doc: Document, pageUrl: String, bookId: String): NovelToc? {
+        if (!URL(pageUrl).path.trimEnd('/').endsWith("/catalog")) return null
+        // "Latest chapter" and "Read" links sit outside the list and would end up in front.
+        val inVolumes = doc.select(".volume-item a[href]")
+        val anchors = inVolumes.ifEmpty { doc.select("li a[href]") }
+        val seen = HashSet<String>()
+        val chapters = anchors.mapNotNull { a ->
+            val url = a.absUrl("href").substringBefore('#').substringBefore('?')
+            if (url.isEmpty() || webnovelBookId(url) != bookId) return@mapNotNull null
+            val chapter = WEBNOVEL_BOOK_PATH.find(URL(url).path)?.groupValues?.get(2).orEmpty()
+            if (chapter.isEmpty() || chapter == "catalog" || !seen.add(url)) return@mapNotNull null
+            // The link text also holds the row number and the age ("3 years ago").
+            val title = a.attr("title").trim()
+                .ifEmpty { a.selectFirst("strong")?.text()?.trim().orEmpty() }
+                .ifEmpty { a.text().trim() }
+            if (title.isEmpty()) null else NovelChapterLink(title, url)
+        }
+        if (chapters.isEmpty()) return null
+        val meta = extractMetadata(doc, pageUrl)
+        return NovelToc(
+            title = meta.title,
+            author = meta.author,
+            coverUrl = meta.coverUrl,
+            chapters = chapters,
+            weakTitle = meta.weakTitle,
+            weakAuthor = meta.weakAuthor,
+            htmlLang = doc.selectFirst("html")?.attr("lang")?.trim()?.takeIf { it.isNotEmpty() },
         )
     }
 

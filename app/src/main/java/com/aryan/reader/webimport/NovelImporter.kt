@@ -236,7 +236,7 @@ internal object NovelImporter {
                     NovelUrlGuard.assertAllowed(current.finalUrl)
                     toc = NovelTocParser.parseChapterList(current.html, current.finalUrl)
                 }
-                if (toc == null && renderer != null && direct == null) {
+                if (toc == null && renderer != null) {
                     val catalogUrl = catalogFallbackUrl(current.finalUrl)
                     if (catalogUrl != null) {
                         current = render(catalogUrl)
