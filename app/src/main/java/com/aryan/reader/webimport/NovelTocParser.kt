@@ -46,7 +46,15 @@ internal data class NovelToc(
     val htmlLang: String?,
     /** The site only answered to a real browser render; chapter downloads should render first. */
     val rendered: Boolean = false,
+    /** The site lists the newest chapter first (already turned around in [chapters]). */
+    val newestFirst: Boolean = false,
+    /** Tag, class and id of the element holding the list, to find it again on further pages. */
+    val listKey: String = "",
+    /** Next page of a chapter list that is split over several pages. */
+    val nextPage: String? = null,
 )
+
+internal class NovelTocPage(val chapters: List<NovelChapterLink>, val nextPage: String?)
 
 internal class WorkMetadata(val title: String?, val author: String?)
 
@@ -427,16 +435,20 @@ internal object NovelTocParser {
         }
 
         val container = findChapterContainer(candidates) ?: return null
+        val roots = withSiblingLists(container, candidates)
 
         // Keep the container's chapter-like links in document order; also admit same-template
         // links whose titles didn't match (a "Prologue" row inside a numbered list). Dedup by URL.
         val candidateSet = candidates.toHashSet()
         val template = majorityTemplate(candidates)?.first
+        // Addresses with a title slug per chapter share no template, only the folder.
+        val folder = candidates.groupingBy { folderOf(it.path) }.eachCount().maxByOrNull { it.value }?.key.orEmpty()
         val seen = HashSet<String>()
         val contained = ArrayList<LinkEntry>()
         for (entry in links) {
-            if (!isInside(entry.el, container)) continue
-            if (!candidateSet.contains(entry) && entry.template != template) continue
+            if (roots.none { isInside(entry.el, it) }) continue
+            val sameFolder = folder.isNotEmpty() && folderOf(entry.path) == folder
+            if (!candidateSet.contains(entry) && entry.template != template && !sameFolder) continue
             if (!seen.add(entry.url)) continue
             contained.add(entry)
         }
@@ -452,6 +464,80 @@ internal object NovelTocParser {
             weakTitle = meta.weakTitle,
             weakAuthor = meta.weakAuthor,
             htmlLang = doc.selectFirst("html")?.attr("lang")?.trim()?.takeIf { it.isNotEmpty() },
+            newestFirst = ordered !== contained,
+            listKey = listKey(container),
+            nextPage = nextPageUrl(doc, pageUrl),
         )
+    }
+
+    // ------------------------------------------------------------------ split lists
+
+    private fun folderOf(path: String): String = path.trimEnd('/').substringBeforeLast('/', "")
+
+    private fun listKey(el: Element): String = "${el.tagName()}|${el.className()}|${el.id()}"
+
+    private val LATEST_HEADING = Regex("latest|newest|recent|最新|neueste", RegexOption.IGNORE_CASE)
+
+    /**
+     * [container] plus equally built blocks next to it or next to its parents (one list per volume).
+     * Without this a single large volume wins and the other volumes are lost.
+     */
+    private fun withSiblingLists(container: Element, candidates: List<LinkEntry>): List<Element> {
+        val roots = arrayListOf(container)
+        val known = candidates.filter { isInside(it.el, container) }.mapTo(HashSet()) { it.url }
+        var node = container
+        while (true) {
+            val parent = node.parent() ?: break
+            if (node.className().isNotEmpty()) {
+                for (sibling in node.siblingElements()) {
+                    if (sibling.tagName() != node.tagName() || sibling.className() != node.className()) continue
+                    if (LATEST_HEADING.containsMatchIn(sibling.text().take(60))) continue
+                    if (candidates.any { it.url !in known && isInside(it.el, sibling) }) roots.add(sibling)
+                }
+            }
+            node = parent
+        }
+        return roots
+    }
+
+    private val NEXT_PAGE_TEXT = Regex(
+        "^(下一页|下一頁|下页|下頁|next( page)?|nächste( seite)?)\\s*[›»>→]*$|^[›>]$",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private fun nextPageUrl(doc: Document, pageUrl: String): String? {
+        val self = pageUrl.substringBefore('#')
+        val host = try { URL(pageUrl).host } catch (e: Exception) { return null }
+        val found = ArrayList<String>()
+        doc.select("link[rel=next], a[rel=next], li.next a[href]").forEach { found.add(it.absUrl("href")) }
+        doc.select("a[href]").filter { NEXT_PAGE_TEXT.matches(it.text().trim()) }.forEach { found.add(it.absUrl("href")) }
+        // Many Chinese sites offer the pages as a drop-down.
+        for (select in doc.select("select")) {
+            val options = select.select("option[value]").filter { it.attr("value").contains('/') }
+            if (options.size < 2) continue
+            val current = options.indexOfFirst { it.absUrl("value") == self || it.hasAttr("selected") }.coerceAtLeast(0)
+            options.getOrNull(current + 1)?.let { found.add(it.absUrl("value")) }
+        }
+        return found.map { it.substringBefore('#') }.firstOrNull { next ->
+            next != self && try { URL(next).host == host } catch (e: Exception) { false }
+        }
+    }
+
+    /**
+     * A further page of a split list. No minimum number of links: the last page is often short.
+     * Only addresses built like the already known chapters count.
+     */
+    fun parseMorePage(html: String, pageUrl: String, toc: NovelToc): NovelTocPage {
+        val doc = parse(html, pageUrl)
+        val knownUrls = toc.chapters.mapNotNull { try { URL(it.url) } catch (e: Exception) { null } }
+        val templates = knownUrls.mapTo(HashSet()) { hrefTemplate(it) }
+        val folders = knownUrls.mapTo(HashSet()) { folderOf(it.path) }.apply { remove("") }
+        val roots = doc.body().allElements.filter { listKey(it) == toc.listKey }
+        val links = collectLinks(doc, pageUrl)
+            .filter { entry -> roots.any { isInside(entry.el, it) } }
+            .filter { it.template in templates || folderOf(it.path) in folders }
+            .distinctBy { it.url }
+        val ordered = if (toc.newestFirst) links.asReversed() else links
+        return NovelTocPage(ordered.map { NovelChapterLink(it.text, it.url) }, nextPageUrl(doc, pageUrl))
     }
 }

@@ -74,6 +74,7 @@ internal class NovelBook(
 internal object NovelImporter {
     /** Hard cap: a runaway TOC heuristic must not schedule tens of thousands of requests. */
     const val MAX_NOVEL_CHAPTERS = 5000
+    private const val MAX_TOC_PAGES = 200
 
     private const val PAGE_FETCH_TIMEOUT_MS = 15_000
     private const val MAX_PAGE_BYTES = 8L * 1024 * 1024
@@ -249,9 +250,46 @@ internal object NovelImporter {
                 "No chapter list found on this page. Open the novel's table-of-contents page and try again.",
                 NovelImportException.Kind.PARSE_FAILED,
             )
-            val result = parsed.copy(chapters = parsed.chapters.take(MAX_NOVEL_CHAPTERS), rendered = rendered)
+            val complete = followPages(parsed, page?.finalUrl ?: url) { target ->
+                NovelUrlGuard.assertAllowed(target)
+                val next = if (rendered && renderer != null) {
+                    render(target)
+                } else {
+                    try {
+                        fetch(target)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        if (renderer != null && isBlocked(e)) render(target) else throw e
+                    }
+                }
+                NovelUrlGuard.assertAllowed(next.finalUrl)
+                next
+            }
+            val result = complete.copy(chapters = complete.chapters.take(MAX_NOVEL_CHAPTERS), rendered = rendered)
             if (backfill) completeMetadata(result, sessionUserAgent, fetcher, renderer) else result
         }
+
+    /**
+     * Collects the remaining pages of a split chapter list. A page that cannot be loaded fails the
+     * whole call, so a shortened list is never shown as complete.
+     */
+    private suspend fun followPages(first: NovelToc, firstUrl: String, load: PageFetcher): NovelToc {
+        val chapters = ArrayList(first.chapters)
+        val known = chapters.mapTo(HashSet()) { it.url }
+        val visited = hashSetOf(firstUrl)
+        var nextUrl = first.nextPage
+        while (nextUrl != null && visited.size < MAX_TOC_PAGES && chapters.size < MAX_NOVEL_CHAPTERS && visited.add(nextUrl)) {
+            val page = load(nextUrl)
+            val more = NovelTocParser.parseMorePage(page.html, page.finalUrl, first)
+            val added = more.chapters.filter { known.add(it.url) }
+            if (added.isEmpty()) break
+            // Newest-first sites continue with older chapters: those belong in front.
+            if (first.newestFirst) chapters.addAll(0, added) else chapters.addAll(added)
+            nextUrl = more.nextPage
+        }
+        return first.copy(chapters = chapters, nextPage = null)
+    }
 
     /**
      * Public entry for the metadata backfill (see [backfillMetadata]); safe to call after the list is
