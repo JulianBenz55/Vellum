@@ -26,7 +26,7 @@ import com.aryan.reader.shared.ui.SharedStringResolver
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** Areas that live next to the library sections: same drawer, a menu button instead of a back arrow. */
-enum class LibraryPage { SETTINGS, FONTS, STATS, RANOBE }
+enum class LibraryPage { SETTINGS, FONTS, STATS, RANOBE, MANGA_PASSION }
 
 /** Lets code outside the library screen (notification, widget) ask for one of the areas. */
 internal object LibraryPageRequests {

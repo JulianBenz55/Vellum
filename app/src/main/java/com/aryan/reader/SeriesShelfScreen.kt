@@ -396,6 +396,7 @@ internal fun SeriesShelfScreen(
     }
     if (showSettings) SeriesViewSettingsSheet(showList = false, showDetail = true, onDismiss = { showSettings = false }) {
         com.aryan.reader.ranobe.RanobeSyncSection(shelf.name, volumes)
+        com.aryan.reader.mangapassion.MangaPassionSection(shelf.name)
     }
 }
 

@@ -690,6 +690,7 @@ fun UnifiedLibraryScreen(
                 },
                 onReadingStatsClick = { openPageFromDrawer(LibraryPage.STATS) },
                 onRanobeClick = { openPageFromDrawer(LibraryPage.RANOBE) },
+                onMangaPassionClick = { openPageFromDrawer(LibraryPage.MANGA_PASSION) },
             )
         }
     ) {
@@ -706,6 +707,7 @@ fun UnifiedLibraryScreen(
                     )
                     LibraryPage.FONTS -> FontsScreen(viewModel = viewModel, onBackClick = ::closePage, onMenuClick = openMenu)
                     LibraryPage.STATS -> com.aryan.reader.stats.ReadingStatsScreen(onBackClick = ::closePage, onMenuClick = openMenu)
+                    LibraryPage.MANGA_PASSION -> com.aryan.reader.mangapassion.MangaPassionPage(uiState.rawLibraryFiles, viewModel::onRecentFileClicked, openMenu)
                     LibraryPage.RANOBE -> com.aryan.reader.ranobe.RanobeHubPage(
                         library = uiState.rawLibraryFiles,
                         onRead = viewModel::onRecentFileClicked,
@@ -1643,6 +1645,7 @@ private fun UnifiedLibraryDrawer(
     currentSection: UnifiedLibrarySection?,
     currentPage: LibraryPage?,
     onRanobeClick: () -> Unit,
+    onMangaPassionClick: () -> Unit = {},
     tags: List<com.aryan.reader.data.TagEntity>,
     tagCounts: Map<String, Int>,
     selectedTagId: String?,
@@ -1790,6 +1793,12 @@ private fun UnifiedLibraryDrawer(
                 onReadingStatsClick,
             )
             com.aryan.reader.ranobe.RanobeDrawerEntry(library, currentPage == LibraryPage.RANOBE, onRanobeClick)
+            NavigationDrawerItem(
+                label = { Text("Manga Passion") },
+                selected = currentPage == LibraryPage.MANGA_PASSION,
+                onClick = onMangaPassionClick,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+            )
 
             Spacer(modifier = Modifier.height(16.dp))
             }
