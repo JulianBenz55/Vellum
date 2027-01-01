@@ -111,9 +111,9 @@ priv fn matches_word(t: Vec<u32>, from: u64, word: [u8]) -> bool {
 // Position of the number after "chapter", "ch", "ch." or "episode" at `i`, or t.len().
 priv fn latin_number(t: Vec<u32>, i: u64) -> u64 {
     if i > 0 && is_word(at(t, i - 1)) { return t.len() }
-    let end: u64 = if matches_word(t, i, "chapter".bytes()) { i + 7 }
-        else if matches_word(t, i, "episode".bytes()) { i + 7 }
-        else if matches_word(t, i, "ch".bytes()) { if at(t, i + 2) == 46 { i + 3 } else { i + 2 } }
+    let end: u64 = if matches_word(t, i, std.bytes.of_str("chapter").view_of()) { i + 7 }
+        else if matches_word(t, i, std.bytes.of_str("episode").view_of()) { i + 7 }
+        else if matches_word(t, i, std.bytes.of_str("ch").view_of()) { if at(t, i + 2) == 46 { i + 3 } else { i + 2 } }
         else { return t.len() }
     let start = skip_spaces(t, end)
     if is_digit(at(t, start)) { start } else { t.len() }
@@ -172,6 +172,6 @@ pub fn chapter_info(s: [u8]) -> u64 {
 }
 
 test "chapter titles" {
-    assert chapter_info("Chapter 12".bytes()) == 17179869184 + 4294967296 + 8589934592 + 12
-    assert chapter_info("Prologue".bytes()) == 17179869184
+    assert chapter_info(std.bytes.of_str("Chapter 12").view_of()) == 17179869184 + 4294967296 + 8589934592 + 12
+    assert chapter_info(std.bytes.of_str("Prologue").view_of()) == 17179869184
 }
