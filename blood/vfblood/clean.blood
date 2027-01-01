@@ -2,7 +2,7 @@ namespace vfblood
 
 // First Blood step of the web-novel scraper: cleans chapter text (UTF-8).
 // Removes zero-width characters and byte order marks, turns non-breaking spaces into spaces.
-// `out` must be at least as long as `s`. Returns the number of bytes written.
+// `out` must be at least as long as `s`. Returns the number of bytes written + 1 (0 means it trapped).
 
 priv fn byte_at(s: [u8], i: u64) -> u8 { if i < s.len() { s[i] } else { 0 } }
 
@@ -13,7 +13,7 @@ priv fn is_invisible(a: u8, b: u8, c: u8) -> bool {
 @export("vf_clean_text")
 pub fn clean_text(s: [u8], mut out: [u8]) -> u64 {
     loop (i: u64 = 0, n: u64 = 0) {
-        if i >= s.len() { break n }
+        if i >= s.len() { break n + 1 }
         let a = byte_at(s, i)
         let b = byte_at(s, i + 1)
         if is_invisible(a, b, byte_at(s, i + 2)) {
@@ -33,6 +33,6 @@ test "removes invisible characters" {
     let input: [u8; 7] = [97, 0xC2, 0xA0, 0xE2, 0x80, 0x8B, 98]
     let out: [u8; 7] = [0, 0, 0, 0, 0, 0, 0]
     let n = clean_text(input, mut out)
-    assert n == 3
+    assert n == 4
     assert out[0] == 97 && out[1] == 32 && out[2] == 98
 }

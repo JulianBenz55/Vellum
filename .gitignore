@@ -58,3 +58,4 @@ app/src/androidTest/assets/
 
 rust/*/target/
 app/src/main/jniLibs/**/libvellumfetch.so
+app/src/main/jniLibs/**/libvfblood.so

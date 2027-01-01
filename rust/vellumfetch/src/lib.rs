@@ -1,117 +1,78 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! One pooled HTTP GET hop for the web-novel importer. See `NativeFetch.kt` for the wire format:
-//! [u32 BE head length][head lines][body]. Head line 1 is the status (-1 timeout, -2 error).
+//! Web-novel downloads (redirects, cookies, URL check) and the bridge from the app to Blood.
 
-#[cfg(test)]
-mod blood_test;
+mod blood;
+mod fetch;
+mod guard;
 
-use std::io::Read;
-use std::sync::OnceLock;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::time::Duration;
 
-use jni::objects::{JClass, JObjectArray, JString};
-use jni::sys::{jbyteArray, jint, jlong};
+use jni::objects::{JByteArray, JClass, JObject, JObjectArray, JString, JValue};
+use jni::sys::{jboolean, jbyteArray, jint, jlong};
 use jni::JNIEnv;
-use reqwest::blocking::{Client, Response};
-use reqwest::header::{HeaderMap, HeaderName, HeaderValue, RETRY_AFTER};
 
-/// One client for the whole app, so chapters reuse TCP/TLS (and HTTP/2) connections.
-fn client() -> Result<&'static Client, String> {
-    static CLIENT: OnceLock<Result<Client, String>> = OnceLock::new();
-    CLIENT
-        .get_or_init(|| {
-            Client::builder()
-                .redirect(reqwest::redirect::Policy::none())
-                .pool_max_idle_per_host(8)
-                .tcp_nodelay(true)
-                .build()
-                .map_err(|e| e.to_string())
+/// `CookieBridge.kt`, seen from Rust.
+struct JavaCookies<'a, 'local> {
+    env: JNIEnv<'local>,
+    bridge: &'a JObject<'local>,
+}
+
+impl fetch::Cookies for JavaCookies<'_, '_> {
+    fn get(&mut self, url: &str) -> Option<String> {
+        let result = (|| -> jni::errors::Result<Option<String>> {
+            let url = self.env.new_string(url)?;
+            let value = self
+                .env
+                .call_method(self.bridge, "get", "(Ljava/lang/String;)Ljava/lang/String;", &[JValue::Object(&url)])?
+                .l()?;
+            if value.is_null() {
+                return Ok(None);
+            }
+            let value = JString::from(value);
+            let text: String = self.env.get_string(&value)?.into();
+            Ok(Some(text))
+        })();
+        result.unwrap_or_else(|_| {
+            let _ = self.env.exception_clear();
+            None
         })
-        .as_ref()
-        .map_err(Clone::clone)
-}
+    }
 
-fn frame(head: String, body: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(4 + head.len() + body.len());
-    out.extend_from_slice(&(head.len() as u32).to_be_bytes());
-    out.extend_from_slice(head.as_bytes());
-    out.extend_from_slice(body);
-    out
-}
-
-fn send(url: &str, headers: &HeaderMap, timeout: Duration) -> Result<Response, reqwest::Error> {
-    let client = client().expect("checked by caller");
-    let mut attempt = 0;
-    loop {
-        let response = client.get(url).headers(headers.clone()).timeout(timeout).send()?;
-        if response.status().as_u16() != 429 || attempt == 2 {
-            return Ok(response);
+    fn set(&mut self, url: &str, cookie: &str) {
+        let result = (|| -> jni::errors::Result<()> {
+            let url = self.env.new_string(url)?;
+            let cookie = self.env.new_string(cookie)?;
+            self.env.call_method(
+                self.bridge,
+                "set",
+                "(Ljava/lang/String;Ljava/lang/String;)V",
+                &[JValue::Object(&url), JValue::Object(&cookie)],
+            )?;
+            Ok(())
+        })();
+        if result.is_err() {
+            let _ = self.env.exception_clear();
         }
-        // Rate limited: wait as asked (at most 5 s) instead of losing the chapter.
-        attempt += 1;
-        let wait = response
-            .headers()
-            .get(RETRY_AFTER)
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.parse::<u64>().ok())
-            .unwrap_or(attempt)
-            .min(5);
-        std::thread::sleep(Duration::from_secs(wait));
     }
 }
 
-fn get(url: &str, pairs: &[String], max_bytes: u64, timeout: Duration) -> Vec<u8> {
-    if let Err(e) = client() {
-        return frame(format!("-2\n{e}"), &[]);
-    }
-    let mut headers = HeaderMap::new();
-    for pair in pairs.chunks_exact(2) {
-        // reqwest sets these itself; a manual accept-encoding would disable decompression.
-        if ["accept-encoding", "host", "connection", "content-length"]
-            .iter()
-            .any(|n| pair[0].eq_ignore_ascii_case(n))
-        {
-            continue;
-        }
-        if let (Ok(name), Ok(value)) = (
-            HeaderName::from_bytes(pair[0].as_bytes()),
-            HeaderValue::from_bytes(pair[1].as_bytes()),
-        ) {
-            headers.insert(name, value);
-        }
-    }
-    let response = match send(url, &headers, timeout) {
-        Ok(r) => r,
-        Err(e) if e.is_timeout() => return frame("-1".into(), &[]),
-        Err(e) => return frame(format!("-2\n{e}"), &[]),
-    };
-    let mut head = response.status().as_u16().to_string();
-    for name in ["content-type", "location", "set-cookie"] {
-        for value in response.headers().get_all(name) {
-            let text = String::from_utf8_lossy(value.as_bytes());
-            head.push_str(&format!("\n{name}\t{text}"));
-        }
-    }
-    let mut body = Vec::new();
-    if response.status().is_success() {
-        if let Err(e) = response.take(max_bytes.saturating_add(1)).read_to_end(&mut body) {
-            return frame(format!("-2\n{e}"), &[]);
-        }
-        if body.len() as u64 > max_bytes {
-            return frame("-2\nFile is too large".into(), &[]);
-        }
-    }
-    frame(head, &body)
+fn to_java(env: &mut JNIEnv, bytes: &[u8]) -> jbyteArray {
+    env.byte_array_from_slice(bytes)
+        .map(|array| array.into_raw())
+        .unwrap_or(std::ptr::null_mut())
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_aryan_reader_webimport_NativeFetch_nativeGet<'local>(
+pub extern "system" fn Java_com_aryan_reader_webimport_NativeFetch_nativeFetch<'local>(
     mut env: JNIEnv<'local>,
     _class: JClass<'local>,
     url: JString<'local>,
     headers: JObjectArray<'local>,
     max_bytes: jlong,
     timeout_ms: jint,
+    guarded: jboolean,
+    cookies: JObject<'local>,
 ) -> jbyteArray {
     let result = (|| -> jni::errors::Result<Vec<u8>> {
         let url: String = env.get_string(&url)?.into();
@@ -122,13 +83,60 @@ pub extern "system" fn Java_com_aryan_reader_webimport_NativeFetch_nativeGet<'lo
             env.delete_local_ref(item)?;
             pairs.push(text);
         }
-        let timeout = Duration::from_millis(timeout_ms.max(1) as u64);
+        let request = fetch::Request {
+            url: &url,
+            headers: &pairs,
+            max_bytes: max_bytes.max(0) as u64,
+            timeout: Duration::from_millis(timeout_ms.max(1) as u64),
+            guarded: guarded != 0,
+        };
+        // SAFETY: the clone is used only on this thread and only during this call.
+        let mut jar = JavaCookies { env: unsafe { env.unsafe_clone() }, bridge: &cookies };
+        let jar: Option<&mut dyn fetch::Cookies> = if cookies.is_null() { None } else { Some(&mut jar) };
         // A panic must never cross the JNI boundary.
-        Ok(std::panic::catch_unwind(|| get(&url, &pairs, max_bytes.max(0) as u64, timeout))
-            .unwrap_or_else(|_| frame("-2\nnative panic".into(), &[])))
+        Ok(catch_unwind(AssertUnwindSafe(|| fetch::run(&request, jar)))
+            .unwrap_or_else(|_| fetch::frame("-2\nnative panic".into(), &[])))
     })();
-    let bytes = result.unwrap_or_else(|e| frame(format!("-2\n{e}"), &[]));
-    env.byte_array_from_slice(&bytes)
-        .map(|array| array.into_raw())
-        .unwrap_or(std::ptr::null_mut())
+    let bytes = result.unwrap_or_else(|e| fetch::frame(format!("-2\n{e}"), &[]));
+    to_java(&mut env, &bytes)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_aryan_reader_webimport_NativeFetch_nativeAllowed<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    url: JString<'local>,
+) -> jboolean {
+    let url: Option<String> = env.get_string(&url).ok().map(Into::into);
+    u8::from(url.is_some_and(|u| catch_unwind(|| guard::allowed(&u)).unwrap_or(false)))
+}
+
+/// -1: Blood is not available.
+#[no_mangle]
+pub extern "system" fn Java_com_aryan_reader_webimport_NativeFetch_nativeChapterInfo<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    title: JString<'local>,
+) -> jlong {
+    let title: Option<String> = env.get_string(&title).ok().map(Into::into);
+    title
+        .and_then(|t| catch_unwind(|| blood::chapter_info(&t)).ok().flatten())
+        .map_or(-1, |info| info as jlong)
+}
+
+/// null: Blood is not available.
+#[no_mangle]
+pub extern "system" fn Java_com_aryan_reader_webimport_NativeFetch_nativeCleanText<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    text: JByteArray<'local>,
+) -> jbyteArray {
+    let cleaned = env
+        .convert_byte_array(&text)
+        .ok()
+        .and_then(|bytes| catch_unwind(|| blood::clean_text(&bytes)).ok().flatten());
+    match cleaned {
+        Some(bytes) => to_java(&mut env, &bytes),
+        None => std::ptr::null_mut(),
+    }
 }

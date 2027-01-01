@@ -335,7 +335,7 @@ internal object NovelImporter {
         val heading = fragment.body().selectFirst("h1, h2, h3")
         if (heading != null && normalizeTitle(heading.text()) == normalizeTitle(chapterTitle)) heading.remove()
         fragment.outputSettings(ContentExtractor.xhtmlSettings())
-        return fragment.body().html()
+        return NativeFetch.cleanText(fragment.body().html())
     }
 
     /**
@@ -435,6 +435,7 @@ internal object NovelImporter {
             accept = "image/avif,image/webp,image/png,image/jpeg,image/*,*/*;q=0.8",
             headers = BrowserHeaders.image(referer, sessionUserAgent),
             browserSession = true,
+            native = true,
             allowUrl = NovelUrlGuard::assertAllowed,
         )
         sniffImageMime(result.bytes)?.let { EpubCover(result.bytes, it) }

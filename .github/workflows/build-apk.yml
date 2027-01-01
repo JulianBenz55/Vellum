@@ -27,8 +27,33 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Blood-Bibliothek in einem eigenen Job ohne Secrets. Schlägt er fehl, baut die APK trotzdem (dann mit Kotlin).
+  blood:
+    name: Build Blood library
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    continue-on-error: true
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Blood and build
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL https://blood-lang.org/install.sh | sh
+          export PATH="$HOME/.blood/bin:$PATH"
+          bash scripts/build-blood.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vfblood
+          path: app/src/main/jniLibs/arm64-v8a/libvfblood.so
+          if-no-files-found: error
+
   build:
     name: Build OSS Release APK
+    needs: blood
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
 
@@ -217,6 +242,13 @@ jobs:
       - name: Build Rust library
         shell: bash
         run: bash scripts/build-rust.sh
+
+      - name: Add Blood library
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: vfblood
+          path: app/src/main/jniLibs/arm64-v8a
 
       # 8. OSS Offline Release APK bauen
       - name: Build OSS Release APK

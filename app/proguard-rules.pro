@@ -113,3 +113,6 @@
 
 # Rust fetcher (rust/vellumfetch): the JNI symbol must match.
 -keep class com.aryan.reader.webimport.NativeFetch { native <methods>; }
+
+# Called by name from rust/vellumfetch.
+-keep class com.aryan.reader.webimport.CookieBridge { *; }

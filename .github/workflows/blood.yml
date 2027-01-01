@@ -1,9 +1,9 @@
-# Blood trial build. Separate from build-apk.yml, so a failure here never blocks the APK.
+# Checks Blood and Rust on their own, with readable errors.
 name: Blood
 on:
   workflow_dispatch:
   push:
-    paths: ["blood/**", "rust/**", ".github/workflows/blood.yml"]
+    paths: ["blood/**", "rust/**", "scripts/build-blood.sh", ".github/workflows/blood.yml"]
 permissions:
   contents: read
 jobs:
@@ -20,18 +20,9 @@ jobs:
         run: blood test
       - name: Build Blood library (Linux)
         working-directory: blood/vfblood
-        run: blood build vfblood --emit cdylib --emit-header vfblood.h -o libvfblood.so
-      - name: Rust calls Blood
+        run: blood build vfblood --emit cdylib -o libvfblood.so
+      - name: Rust tests, including the calls into Blood
         working-directory: rust/vellumfetch
         run: VF_BLOOD_LIB="$GITHUB_WORKSPACE/blood/vfblood/libvfblood.so" cargo test
       - name: Build Blood library (Android arm64)
-        working-directory: blood/vfblood
-        run: |
-          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
-          blood build vfblood --target android-arm64 --emit cdylib -o libvfblood-arm64.so
-      - uses: actions/upload-artifact@v4
-        with:
-          name: vfblood
-          path: |
-            blood/vfblood/*.so
-            blood/vfblood/vfblood.h
+        run: bash scripts/build-blood.sh

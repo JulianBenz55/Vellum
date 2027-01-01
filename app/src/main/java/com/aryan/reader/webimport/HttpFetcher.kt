@@ -66,22 +66,15 @@ internal object HttpFetcher {
         native: Boolean = false,
         allowUrl: (String) -> Unit = {},
     ): FetchResult {
+        if (native && NativeFetch.available) {
+            allowUrl(url)
+            nativeChain(url, accept, headers, browserSession, maxBytes, timeoutMs)?.let { return it }
+        }
         var current = url
         val requestHeaders = LinkedHashMap(headers)
         for (hop in 0..MAX_REDIRECTS) {
             currentCoroutineContext().ensureActive()
             allowUrl(current)
-            if (native && NativeFetch.available) {
-                val response = nativeHop(current, accept, requestHeaders, browserSession, maxBytes, timeoutMs)
-                if (response != null) {
-                    if (response.status in 300..399) {
-                        current = redirectTarget(current, response.location, requestHeaders)
-                        continue
-                    }
-                    if (response.status !in 200..299) throw HttpStatusException(response.status)
-                    return FetchResult(response.body, response.contentType, current)
-                }
-            }
             val connection = URL(current).openConnection() as HttpURLConnection
             try {
                 connection.instanceFollowRedirects = false
@@ -139,43 +132,38 @@ internal object HttpFetcher {
     }
 
     /**
-     * One hop through Rust. `null` = let Android's own stack try this hop: on a transport error, or
-     * on 403/503, because bot filters may treat the two TLS clients differently.
+     * The whole download in Rust, redirects, cookies and URL check included. `null` = let Android's
+     * own stack try: on a transport error, or on 403/503, because bot filters may treat the two TLS
+     * clients differently.
      */
-    private fun nativeHop(
+    private fun nativeChain(
         url: String,
         accept: String,
         extra: Map<String, String>,
         browserSession: Boolean,
         maxBytes: Long,
         timeoutMs: Int,
-    ): NativeFetch.Response? {
+    ): FetchResult? {
         val headers = java.util.TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER)
         headers["User-Agent"] = USER_AGENT
         headers["Accept"] = accept
         headers["Accept-Language"] = "en-US,en;q=0.9,de;q=0.8"
         headers.putAll(extra)
-        if (browserSession) {
-            val cookies = try { CookieManager.getInstance().getCookie(url) } catch (e: Exception) { null }
-            if (!cookies.isNullOrEmpty()) headers["Cookie"] = cookies
-        }
         val response = try {
-            NativeFetch.get(url, headers, maxBytes, timeoutMs)
+            NativeFetch.get(url, headers, maxBytes, timeoutMs, guarded = true, cookies = CookieBridge.takeIf { browserSession })
         } catch (e: java.net.SocketTimeoutException) {
             throw e
+        } catch (e: NativeFetch.BlockedUrlException) {
+            throw NovelImportException(e.message.orEmpty(), NovelImportException.Kind.BLOCKED_URL)
         } catch (e: IOException) {
             return null
         }
-        if (browserSession && response.cookies.isNotEmpty()) {
-            try {
-                val manager = CookieManager.getInstance()
-                response.cookies.forEach { manager.setCookie(url, it) }
-                manager.flush()
-            } catch (e: Exception) {
-                // Never fail the fetch over cookies.
-            }
+        if (browserSession) {
+            try { CookieManager.getInstance().flush() } catch (e: Exception) { /* no WebView */ }
         }
-        return response.takeUnless { it.status == 403 || it.status == 503 }
+        if (response.status == 403 || response.status == 503) return null
+        if (response.status !in 200..299) throw HttpStatusException(response.status)
+        return FetchResult(response.body, response.contentType, response.finalUrl)
     }
 
     private fun storeCookies(url: String, connection: HttpURLConnection) {

@@ -10,8 +10,8 @@ import java.net.SocketTimeoutException
 import java.nio.ByteBuffer
 
 /**
- * One HTTP GET hop done in Rust (rust/vellumfetch): pooled HTTP/2 connections, gzip/brotli.
- * Redirects are NOT followed, so [NovelUrlGuard] still checks every hop in Kotlin.
+ * The Rust library (rust/vellumfetch): downloads with redirects, cookies and URL check, and the
+ * bridge to the Blood functions (blood/vfblood). Every function has a Kotlin fallback.
  */
 internal object NativeFetch {
     /** False when the build has no Rust library (or in JVM tests): the Kotlin path is used. */
@@ -22,25 +22,43 @@ internal object NativeFetch {
         false
     }
 
-    class Response(val status: Int, val contentType: String?, val location: String?, val cookies: List<String>, val body: ByteArray)
+    class Response(val status: Int, val contentType: String?, val finalUrl: String, val body: ByteArray)
 
-    private external fun nativeGet(url: String, headers: Array<String>, maxBytes: Long, timeoutMs: Int): ByteArray
+    /** The address is private or not http(s). */
+    class BlockedUrlException : IOException("Cannot import from a private or unsupported URL")
 
-    fun get(url: String, headers: Map<String, String>, maxBytes: Long, timeoutMs: Int): Response {
+    private external fun nativeFetch(url: String, headers: Array<String>, maxBytes: Long, timeoutMs: Int, guarded: Boolean, cookies: CookieBridge?): ByteArray
+    private external fun nativeAllowed(url: String): Boolean
+    private external fun nativeChapterInfo(title: String): Long
+    private external fun nativeCleanText(text: ByteArray): ByteArray?
+
+    fun get(
+        url: String,
+        headers: Map<String, String>,
+        maxBytes: Long,
+        timeoutMs: Int,
+        guarded: Boolean = false,
+        cookies: CookieBridge? = null,
+    ): Response {
         val flat = headers.entries.flatMap { listOf(it.key, it.value) }.toTypedArray()
-        val raw = nativeGet(url, flat, maxBytes, timeoutMs)
+        val raw = nativeFetch(url, flat, maxBytes, timeoutMs, guarded, cookies)
         val headLength = ByteBuffer.wrap(raw, 0, 4).int
         val lines = String(raw, 4, headLength, Charsets.UTF_8).split('\n')
         val status = lines.first().toInt()
         if (status == -1) throw SocketTimeoutException("timeout")
+        if (status == -3) throw BlockedUrlException()
         if (status < 0) throw IOException(lines.getOrElse(1) { "native fetch failed" })
-        fun values(name: String) = lines.filter { it.startsWith("$name\t") }.map { it.substringAfter('\t') }
-        return Response(
-            status,
-            values("content-type").firstOrNull(),
-            values("location").firstOrNull(),
-            values("set-cookie"),
-            raw.copyOfRange(4 + headLength, raw.size),
-        )
+        fun value(name: String) = lines.firstOrNull { it.startsWith("$name\t") }?.substringAfter('\t')
+        return Response(status, value("content-type"), value("url") ?: url, raw.copyOfRange(4 + headLength, raw.size))
     }
+
+    /** null without the Rust library. */
+    fun allowed(url: String): Boolean? = if (available) nativeAllowed(url) else null
+
+    /** Answer of the Blood chapter detection, or null without Blood. */
+    fun chapterInfo(title: String): Long? = if (available) nativeChapterInfo(title).takeIf { it >= 0 } else null
+
+    /** Text cleaned by Blood; unchanged without Blood. */
+    fun cleanText(text: String): String =
+        if (!available) text else nativeCleanText(text.toByteArray())?.toString(Charsets.UTF_8) ?: text
 }

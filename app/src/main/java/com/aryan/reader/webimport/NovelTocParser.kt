@@ -76,7 +76,13 @@ internal object NovelTocParser {
         Regex("^[0-9]+\\s*[、.．:：\\-]"),
     )
 
-    fun isChapterText(text: String): Boolean = CHAPTER_TEXT_PATTERNS.any { it.containsMatchIn(text) }
+    /** Blood decides (chapter.blood); the patterns are the fallback. */
+    fun isChapterText(text: String): Boolean =
+        NativeFetch.chapterInfo(text)?.let { it and BLOOD_CHAPTER != 0L }
+            ?: CHAPTER_TEXT_PATTERNS.any { it.containsMatchIn(text) }
+
+    private const val BLOOD_CHAPTER = 1L shl 32
+    private const val BLOOD_NUMBER = 1L shl 33
 
     private val DIGITS = Regex("[0-9]+")
 
@@ -207,6 +213,10 @@ internal object NovelTocParser {
      * the last digit run in the URL path. Used only to detect newest-first ordering.
      */
     private fun chapterNumber(entry: LinkEntry): Int? {
+        NativeFetch.chapterInfo(entry.text)?.let { info ->
+            if (info and BLOOD_NUMBER != 0L) return (info and 0xFFFFFFFFL).toInt()
+            return LAST_PATH_DIGITS.find(entry.path)?.groupValues?.get(1)?.toIntOrNull()
+        }
         // Full-width digits (第１２頁) read as ASCII.
         val text = buildString {
             for (c in entry.text) append(if (c in '０'..'９') (c.code - 0xFEE0).toChar() else c)

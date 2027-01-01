@@ -28,6 +28,11 @@ internal object NovelUrlGuard {
     private const val MESSAGE = "Cannot import from a private or unsupported URL"
 
     fun assertAllowed(value: String) {
+        // The check lives in Rust (guard.rs); the code below is the fallback.
+        NativeFetch.allowed(value)?.let { ok ->
+            if (!ok) throw NovelImportException(MESSAGE, NovelImportException.Kind.BLOCKED_URL)
+            return
+        }
         val url = try {
             URL(value)
         } catch (e: Exception) {

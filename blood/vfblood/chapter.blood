@@ -1,0 +1,177 @@
+namespace vfblood
+
+// Recognizes chapter titles for the table of contents and reads their number.
+// Result: bit 32 = chapter title, bit 33 = has a number, bit 34 = valid answer, bits 0..31 = number.
+
+priv fn lead_len(a: u8) -> u64 { if a >= 0xF0 { 4 } else if a >= 0xE0 { 3 } else if a >= 0xC0 { 2 } else { 1 } }
+
+// UTF-8 to code points; full-width digits become ASCII, A-Z become lower case.
+priv fn decode(s: [u8]) -> Vec<u32> {
+    let out: Vec<u32> = Vec.new()
+    loop (i: u64 = 0) {
+        if i >= s.len() { break }
+        let n = lead_len(s[i])
+        let first = s[i].to_u32()
+        let c: u32 = if n == 1 { first } else if n == 2 { first - 0xC0 } else if n == 3 { first - 0xE0 } else { first - 0xF0 }
+        for k in 1..n {
+            let next: u32 = if i + k < s.len() { s[i + k].to_u32() } else { 0x80 }
+            c = c * 64 + (next % 64)
+        }
+        if c >= 0xFF10 && c <= 0xFF19 { c = c - 0xFEE0 }
+        if c >= 65 && c <= 90 { c = c + 32 }
+        out.push(c)
+        continue(i + n)
+    }
+    out
+}
+
+priv fn at(t: Vec<u32>, i: u64) -> u32 { if i < t.len() { t[i] } else { 0 } }
+
+priv fn is_digit(c: u32) -> bool { c >= 48 && c <= 57 }
+
+priv fn is_space(c: u32) -> bool { c == 32 || c == 9 || c == 10 || c == 13 || c == 0xA0 || c == 0x3000 }
+
+priv fn is_word(c: u32) -> bool { is_digit(c) || (c >= 97 && c <= 122) || c == 95 }
+
+priv fn skip_spaces(t: Vec<u32>, from: u64) -> u64 {
+    loop (i: u64 = from) {
+        if is_space(at(t, i)) { continue(i + 1) } else { break i }
+    }
+}
+
+// Chinese digit value, 10 = not a digit.
+priv fn cn_digit(c: u32) -> u64 {
+    if c == 0x96F6 || c == 0x3007 { 0 }
+    else if c == 0x4E00 { 1 }
+    else if c == 0x4E8C || c == 0x4E24 || c == 0x5169 { 2 }
+    else if c == 0x4E09 { 3 }
+    else if c == 0x56DB { 4 }
+    else if c == 0x4E94 { 5 }
+    else if c == 0x516D { 6 }
+    else if c == 0x4E03 { 7 }
+    else if c == 0x516B { 8 }
+    else if c == 0x4E5D { 9 }
+    else { 10 }
+}
+
+// 十 百 千, 0 = not a unit.
+priv fn cn_unit(c: u32) -> u64 { if c == 0x5341 { 10 } else if c == 0x767E { 100 } else if c == 0x5343 { 1000 } else { 0 } }
+
+priv fn is_wan(c: u32) -> bool { c == 0x4E07 || c == 0x842C }
+
+priv fn is_numeral(c: u32) -> bool { is_digit(c) || cn_digit(c) < 10 || cn_unit(c) > 0 || is_wan(c) }
+
+// 章 节 節 回 卷 集 部 篇 话 話 页 頁
+priv fn is_section(c: u32) -> bool {
+    c == 0x7AE0 || c == 0x8282 || c == 0x7BC0 || c == 0x56DE || c == 0x5377 || c == 0x96C6 ||
+        c == 0x90E8 || c == 0x7BC7 || c == 0x8BDD || c == 0x8A71 || c == 0x9875 || c == 0x9801
+}
+
+priv fn cap(n: u64) -> u64 { if n > 100000000 { 100000000 } else { n } }
+
+// Arabic or Chinese number starting at `from` (第一百零一 = 101).
+priv fn number_at(t: Vec<u32>, from: u64) -> u64 {
+    let total: u64 = 0
+    let section: u64 = 0
+    let digit: u64 = 0
+    loop (i: u64 = from) {
+        let c = at(t, i)
+        if !is_numeral(c) { break }
+        if is_digit(c) {
+            digit = cap(digit * 10 + (c - 48).to_u64())
+        } else if cn_digit(c) < 10 {
+            digit = cn_digit(c)
+        } else if cn_unit(c) > 0 {
+            let factor: u64 = if digit == 0 { 1 } else { digit }
+            section = cap(section + factor * cn_unit(c))
+            digit = 0
+        } else {
+            total = cap(total + (section + digit) * 10000)
+            section = 0
+            digit = 0
+        }
+        continue(i + 1)
+    }
+    cap(total + section + digit)
+}
+
+priv fn numeral_end(t: Vec<u32>, from: u64) -> u64 {
+    loop (i: u64 = from) {
+        if is_numeral(at(t, i)) { continue(i + 1) } else { break i }
+    }
+}
+
+priv fn matches_word(t: Vec<u32>, from: u64, word: [u8]) -> bool {
+    for k in 0..word.len() {
+        if at(t, from + k) != word[k].to_u32() { return false }
+    }
+    true
+}
+
+// Position of the number after "chapter", "ch", "ch." or "episode" at `i`, or t.len().
+priv fn latin_number(t: Vec<u32>, i: u64) -> u64 {
+    if i > 0 && is_word(at(t, i - 1)) { return t.len() }
+    let end: u64 = if matches_word(t, i, "chapter".bytes()) { i + 7 }
+        else if matches_word(t, i, "episode".bytes()) { i + 7 }
+        else if matches_word(t, i, "ch".bytes()) { if at(t, i + 2) == 46 { i + 3 } else { i + 2 } }
+        else { return t.len() }
+    let start = skip_spaces(t, end)
+    if is_digit(at(t, start)) { start } else { t.len() }
+}
+
+// "12. Title", "12、Title", "12 - Title"
+priv fn has_leading_number(t: Vec<u32>) -> bool {
+    if !is_digit(at(t, 0)) { return false }
+    let i = skip_spaces(t, numeral_end(t, 0))
+    let c = at(t, i)
+    c == 0x3001 || c == 46 || c == 0xFF0E || c == 58 || c == 0xFF1A || c == 45
+}
+
+@export("vf_chapter_info")
+pub fn chapter_info(s: [u8]) -> u64 {
+    let t = decode(s)
+    let chapter = false
+    let found = false
+    let number: u64 = 0
+
+    // 第N: the last one gives the number, so 第一卷 第六章 reads 6.
+    for i in 0..t.len() {
+        if t[i] == 0x7B2C {
+            let start = skip_spaces(t, i + 1)
+            if is_numeral(at(t, start)) {
+                found = true
+                number = number_at(t, start)
+                if is_section(at(t, skip_spaces(t, numeral_end(t, start)))) { chapter = true }
+            }
+        }
+    }
+
+    for i in 0..t.len() {
+        let start = latin_number(t, i)
+        if start < t.len() {
+            chapter = true
+            if !found {
+                found = true
+                number = number_at(t, start)
+            }
+        }
+    }
+
+    if has_leading_number(t) {
+        chapter = true
+        if !found {
+            found = true
+            number = number_at(t, 0)
+        }
+    }
+
+    let result: u64 = 17179869184 + number
+    if chapter { result = result + 4294967296 }
+    if found { result = result + 8589934592 }
+    result
+}
+
+test "chapter titles" {
+    assert chapter_info("Chapter 12".bytes()) == 17179869184 + 4294967296 + 8589934592 + 12
+    assert chapter_info("Prologue".bytes()) == 17179869184
+}
