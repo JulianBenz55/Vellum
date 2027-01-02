@@ -198,7 +198,10 @@ internal object NovelImporter {
             suspend fun render(target: String): FetchedPage {
                 NovelUrlGuard.assertAllowed(target)
                 rendered = true
-                return renderer!!(target, null)
+                // webnovel.com: wait for the list itself, not only for a quiet page.
+                val isCatalog = target.contains("webnovel.com") &&
+                    target.substringBefore('?').trimEnd('/').endsWith("/catalog")
+                return renderer!!(target, if (isCatalog) WebViewRenderer.CATALOG_READY_SELECTOR else null)
             }
 
             var page: FetchedPage? = null
