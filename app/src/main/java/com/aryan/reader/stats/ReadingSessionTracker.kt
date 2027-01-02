@@ -87,6 +87,23 @@ object ReadingSessionTracker {
     /** The book the reader reported last; the active reading seconds of each tick are credited to it. */
     private var activeBookKey: String? = null
 
+    /** The EPUB whose measured pages are arriving; from then on no estimate is counted for it. */
+    private var measuredEpubKey: String? = null
+    /** Per book, not just the last one: a page of the previous book may still be committed later. */
+    private val epubChapterCounts = HashMap<String, List<Int>>()
+
+    /** Daily statistics keep one small, stable page set per chapter. */
+    private val dailyLedger = object : PageReadLedger {
+        override fun markRead(bookKey: String, totalPages: Int, first: Int, last: Int, date: java.time.LocalDate): Int {
+            val ledger = ReadingStatsStore.pageLedger
+            if (bookKey !in epubChapterCounts) return ledger.markRead(bookKey, totalPages, first, last, date)
+            return (first..last).sumOf {
+                val page = EpubPage.of(it)
+                ledger.markRead("$bookKey#c${page.chapter}", EpubPage.STRIDE, page.page, page.page, date)
+            }
+        }
+    }
+
     private val pageTracker = PageReadTracker(
         ledger = dailyLedger,
         clock = System::currentTimeMillis,
@@ -160,23 +177,6 @@ object ReadingSessionTracker {
             tickJob?.cancel()
             tickJob = null
             activeBookKey = null
-        }
-    }
-
-    /** The EPUB whose measured pages are arriving; from then on no estimate is counted for it. */
-    private var measuredEpubKey: String? = null
-    /** Per book, not just the last one: a page of the previous book may still be committed later. */
-    private val epubChapterCounts = HashMap<String, List<Int>>()
-
-    /** Daily statistics keep one small, stable page set per chapter. */
-    private val dailyLedger = object : PageReadLedger {
-        override fun markRead(bookKey: String, totalPages: Int, first: Int, last: Int, date: java.time.LocalDate): Int {
-            val ledger = ReadingStatsStore.pageLedger
-            if (bookKey !in epubChapterCounts) return ledger.markRead(bookKey, totalPages, first, last, date)
-            return (first..last).sumOf {
-                val page = EpubPage.of(it)
-                ledger.markRead("$bookKey#c${page.chapter}", EpubPage.STRIDE, page.page, page.page, date)
-            }
         }
     }
 
