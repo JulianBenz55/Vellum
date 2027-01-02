@@ -250,7 +250,8 @@ internal object NovelImporter {
                 page = current
             }
             val parsed = toc ?: throw NovelImportException(
-                "No chapter list found on this page. Open the novel's table-of-contents page and try again.",
+                "No chapter list found on this page. Open the novel's table-of-contents page and try again." +
+                    page?.let { NovelTocParser.webnovelDiagnosis(it.html, it.finalUrl) }?.let { "\n$it" }.orEmpty(),
                 NovelImportException.Kind.PARSE_FAILED,
             )
             val complete = followPages(parsed, page?.finalUrl ?: url) { target ->

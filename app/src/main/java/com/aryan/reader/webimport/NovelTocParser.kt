@@ -485,28 +485,39 @@ internal object NovelTocParser {
         return WEBNOVEL_BOOK_PATH.find(url.path)?.groupValues?.get(1)?.substringAfterLast('_')
     }
 
+    /** Chapter addresses end in a long id: `<slug>_<id>` or the id alone. */
+    private val WEBNOVEL_CHAPTER_ID = Regex("(?:^|_)\\d{8,}$")
+
+    /** A page other than `/catalog` needs this many chapter links to count as the list. */
+    private const val MIN_CHAPTERS_OUTSIDE_CATALOG = 30
+
     /**
-     * Every chapter of every volume, in document order. Returns `null` for any other page of the book:
-     * the book page only links a few chapters, which must never pass as the complete list.
+     * Every chapter of every volume, in document order. The book page only links a few chapters,
+     * which must never pass as the complete list.
      */
     private fun parseWebnovelCatalog(doc: Document, pageUrl: String, bookId: String): NovelToc? {
-        if (!URL(pageUrl).path.trimEnd('/').endsWith("/catalog")) return null
-        // "Latest chapter" and "Read" links sit outside the list and would end up in front.
+        val isCatalog = URL(pageUrl).path.trimEnd('/').endsWith("/catalog")
+        // The mobile site and the browser view are built differently: without volume blocks take all links.
         val inVolumes = doc.select(".volume-item a[href]")
-        val anchors = inVolumes.ifEmpty { doc.select("li a[href]") }
-        val seen = HashSet<String>()
-        val chapters = anchors.mapNotNull { a ->
+        val anchors = inVolumes.ifEmpty { doc.select("a[href]") }
+        val found = LinkedHashMap<String, NovelChapterLink>()
+        for (a in anchors) {
             val url = a.absUrl("href").substringBefore('#').substringBefore('?')
-            if (url.isEmpty() || webnovelBookId(url) != bookId) return@mapNotNull null
+            if (url.isEmpty() || webnovelBookId(url) != bookId) continue
             val chapter = WEBNOVEL_BOOK_PATH.find(URL(url).path)?.groupValues?.get(2).orEmpty()
-            if (chapter.isEmpty() || chapter == "catalog" || !seen.add(url)) return@mapNotNull null
+            if (chapter.isEmpty() || chapter == "catalog") continue
+            if (inVolumes.isEmpty() && !WEBNOVEL_CHAPTER_ID.containsMatchIn(chapter)) continue
             // The link text also holds the row number and the age ("3 years ago").
             val title = a.attr("title").trim()
                 .ifEmpty { a.selectFirst("strong")?.text()?.trim().orEmpty() }
                 .ifEmpty { a.text().trim() }
-            if (title.isEmpty()) null else NovelChapterLink(title, url)
+            if (title.isEmpty()) continue
+            // "Latest chapter" and "Read" links come first: the place in the list (the last one) counts.
+            found.remove(url)
+            found[url] = NovelChapterLink(title, url)
         }
-        if (chapters.isEmpty()) return null
+        val chapters = found.values.toList()
+        if (chapters.isEmpty() || (!isCatalog && chapters.size < MIN_CHAPTERS_OUTSIDE_CATALOG)) return null
         val meta = extractMetadata(doc, pageUrl)
         return NovelToc(
             title = meta.title,
@@ -517,6 +528,16 @@ internal object NovelTocParser {
             weakAuthor = meta.weakAuthor,
             htmlLang = doc.selectFirst("html")?.attr("lang")?.trim()?.takeIf { it.isNotEmpty() },
         )
+    }
+
+    /** What the page looked like when no list was found, to be read off a screenshot. */
+    fun webnovelDiagnosis(html: String, pageUrl: String): String? {
+        if (webnovelBookId(pageUrl) == null) return null
+        val doc = parse(html, pageUrl)
+        val links = doc.select("a[href]").map { it.attr("href") }
+        val books = links.filter { "/book/" in it }
+        return "Diagnose: $pageUrl\nHTML ${html.length} · Links ${links.size} · Buchlinks ${books.size} · " +
+            "Bandblöcke ${doc.select(".volume-item").size}\n" + books.takeLast(3).joinToString("\n")
     }
 
     // ------------------------------------------------------------------ split lists

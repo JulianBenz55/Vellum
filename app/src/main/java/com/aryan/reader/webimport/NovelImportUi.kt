@@ -130,7 +130,8 @@ internal fun NovelImportDialog(
         if (e is NovelImportException) {
             return when (e.kind) {
                 NovelImportException.Kind.BLOCKED_URL -> context.getString(R.string.novel_error_blocked_url)
-                NovelImportException.Kind.PARSE_FAILED -> context.getString(R.string.novel_error_no_chapters)
+                NovelImportException.Kind.PARSE_FAILED -> context.getString(R.string.novel_error_no_chapters) +
+                    e.message.orEmpty().substringAfter('\n', "").let { if (it.isEmpty()) "" else "\n\n$it" }
                 NovelImportException.Kind.TRANSIENT -> context.getString(R.string.novel_error_transient)
                 NovelImportException.Kind.BOT_BLOCK ->
                     context.getString(R.string.novel_error_blocked_site, e.httpStatus ?: 0)
