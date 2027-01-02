@@ -6,7 +6,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -63,10 +62,9 @@ internal fun LibraryPageHost(
         targetState = page,
         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
         transitionSpec = {
-            (fadeIn(tween(280, delayMillis = 70)) +
-                scaleIn(tween(360, delayMillis = 70, easing = FastOutSlowInEasing), initialScale = 0.94f) +
-                slideInVertically(tween(360, delayMillis = 70, easing = FastOutSlowInEasing)) { it / 24 }) togetherWith
-                fadeOut(tween(90))
+            (fadeIn(tween(220)) +
+                scaleIn(tween(300, easing = FastOutSlowInEasing), initialScale = 0.96f)) togetherWith
+                fadeOut(tween(80))
         },
         label = "libraryPages",
     ) { shown ->

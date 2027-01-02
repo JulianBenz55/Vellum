@@ -84,8 +84,8 @@ internal fun MangaPassionDrawerEntry(selected: Boolean, onClick: () -> Unit) {
 
 private fun parse(value: Int): LocalDate? = runCatching { LocalDate.parse(value.toString(), DateTimeFormatter.BASIC_ISO_DATE) }.getOrNull()
 
-/** Kurzform für das Bandraster: nur das Datum, "tba" solange es keinen Termin gibt. */
-private fun gridDateText(value: Int): String = parse(value)?.format(DateTimeFormatter.ofPattern("dd.MM.yyyy")) ?: "tba"
+/** Kurzform für das Bandraster: nur das Datum, "TBA" solange es keinen Termin gibt. */
+private fun gridDateText(value: Int): String = parse(value)?.format(DateTimeFormatter.ofPattern("dd.MM.yyyy")) ?: "TBA"
 
 @Composable
 private fun dateText(value: Int): String {

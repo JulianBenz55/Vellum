@@ -654,8 +654,8 @@ fun UnifiedLibraryScreen(
                     selectedTagId = null
                     showTrackingSettings = false
                     scope.launch {
-                        drawerState.close()
                         viewModel.setUnifiedLibrarySection(UnifiedLibrarySection.SHELVES.persistedValue)
+                        drawerState.close()
                     }
                 },
                 onTagSelected = { tagId ->
@@ -664,8 +664,8 @@ fun UnifiedLibraryScreen(
                     selectedTagId = tagId
                     showTrackingSettings = false
                     scope.launch {
-                        drawerState.close()
                         viewModel.setUnifiedLibrarySection(UnifiedLibrarySection.TAGS.persistedValue)
+                        drawerState.close()
                     }
                 },
                 onSectionSelected = { destination ->
@@ -674,8 +674,8 @@ fun UnifiedLibraryScreen(
                     selectedTagId = null
                     showTrackingSettings = false
                     scope.launch {
-                        drawerState.close()
                         viewModel.setUnifiedLibrarySection(destination.persistedValue)
+                        drawerState.close()
                     }
                 },
                 onThemeClick = {

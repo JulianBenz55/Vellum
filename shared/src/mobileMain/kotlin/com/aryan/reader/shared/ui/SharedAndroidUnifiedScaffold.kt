@@ -20,8 +20,9 @@ package com.aryan.reader.shared.ui
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -125,9 +126,16 @@ fun SharedAndroidUnifiedScaffold(
         AnimatedContent(
             targetState = section,
             transitionSpec = {
-                val direction = if (targetState.persistedValue > initialState.persistedValue) 1 else -1
-                (fadeIn() + slideInHorizontally { direction * it / 5 }) togetherWith
-                    (fadeOut() + slideOutHorizontally { -direction * it / 5 })
+                // Order of the entries in the drawer, so the content moves the way the selection does.
+                val order = listOf(
+                    MobileUnifiedLibrarySection.HOME, MobileUnifiedLibrarySection.AUDIOBOOKS, MobileUnifiedLibrarySection.SHELVES,
+                    MobileUnifiedLibrarySection.TAGS, MobileUnifiedLibrarySection.FOLDERS, MobileUnifiedLibrarySection.CATALOGS,
+                )
+                val direction = if (order.indexOf(targetState) > order.indexOf(initialState)) 1 else -1
+                val easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+                (fadeIn(tween(220, easing = easing)) +
+                    slideInVertically(tween(320, easing = easing)) { direction * it / 16 }) togetherWith
+                    fadeOut(tween(80)) using null
             },
             label = "UnifiedLibrarySharedAxis",
         ) { displayedSection ->
