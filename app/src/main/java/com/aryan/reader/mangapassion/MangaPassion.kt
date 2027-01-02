@@ -92,6 +92,9 @@ private fun dateText(value: Int): String {
     return if (days > 0) stringResource(R.string.ranobe_in_days, text, days.toInt()) else if (days == 0L) stringResource(R.string.ranobe_today, text) else text
 }
 
+/** Under a cover there is only room for the date. */
+private fun shortDate(value: Int, open: String) = parse(value)?.format(DateTimeFormatter.ofPattern("dd.MM.yyyy")) ?: open
+
 @Composable
 private fun agoText(time: Long): String {
     if (time == 0L) return stringResource(R.string.ranobe_never_updated)
@@ -124,6 +127,7 @@ internal fun MangaPassionPage(library: List<RecentFileItem>, onRead: (RecentFile
     var series by remember { mutableStateOf(emptyList<Series>()) }
     var page by rememberSaveable { mutableStateOf(0) }
     var detail by rememberSaveable { mutableStateOf<String?>(null) }
+    var genre by rememberSaveable { mutableStateOf<String?>(null) }
     var round by remember { mutableStateOf(0) }
     var loading by remember { mutableStateOf(true) }
     var failed by remember { mutableStateOf(0) }
@@ -163,7 +167,9 @@ internal fun MangaPassionPage(library: List<RecentFileItem>, onRead: (RecentFile
     }
 
     sheet?.let { r -> VolumeSheet(r.series, r.volume, onRead) { sheet = null } }
-    BackHandler(enabled = detail != null) { detail = null }
+    val inSubPage = detail != null || genre != null
+    val back = { if (genre != null) genre = null else detail = null }
+    BackHandler(enabled = inSubPage) { back() }
     val current = series.firstOrNull { it.name == detail }
 
     Scaffold(
@@ -171,15 +177,15 @@ internal fun MangaPassionPage(library: List<RecentFileItem>, onRead: (RecentFile
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
             Row(Modifier.statusBarsPadding().padding(horizontal = VellumSpacing.L, vertical = VellumSpacing.S), verticalAlignment = Alignment.CenterVertically) {
-                if (detail != null) FilledTonalIconButton({ detail = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.ranobe_back)) }
+                if (inSubPage) FilledTonalIconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.ranobe_back)) }
                 else FilledTonalIconButton(onMenuClick) { Icon(Icons.Default.Menu, stringResource(R.string.drawer_open_menu)) }
                 Spacer(Modifier.width(VellumSpacing.M))
-                if (detail == null) {
+                if (!inSubPage) {
                     Icon(MangaPassionLogo, null, Modifier.size(32.dp), tint = Color.Unspecified)
                     Spacer(Modifier.width(VellumSpacing.M))
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(current?.edition?.title ?: "Manga Passion", style = VellumTypography.SectionTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(genre ?: current?.edition?.title ?: "Manga Passion", style = VellumTypography.SectionTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     // The oldest state counts, so a failed series does not look current.
                     Text(
                         if (loading) stringResource(R.string.ranobe_updating) else agoText(current?.updated ?: series.minOfOrNull { it.updated } ?: 0L),
@@ -190,7 +196,7 @@ internal fun MangaPassionPage(library: List<RecentFileItem>, onRead: (RecentFile
             }
         },
         bottomBar = {
-            if (detail == null) NavigationBar {
+            if (!inSubPage) NavigationBar {
                 listOf(
                     stringResource(R.string.ranobe_nav_overview) to Icons.Default.Home,
                     stringResource(R.string.ranobe_nav_calendar) to RanobeCalendarIcon,
@@ -210,20 +216,22 @@ internal fun MangaPassionPage(library: List<RecentFileItem>, onRead: (RecentFile
             )
             PullToRefreshBox(isRefreshing = loading && round > 0, onRefresh = { round++ }, modifier = Modifier.weight(1f)) {
                 AnimatedContent(
-                    targetState = page to detail,
+                    targetState = Triple(page, detail, genre),
                     transitionSpec = {
-                        if (targetState.second != null && initialState.second == null) (slideInHorizontally { it / 4 } + fadeIn()) togetherWith (slideOutHorizontally { -it / 4 } + fadeOut())
+                        val deeper = (targetState.second != null || targetState.third != null) && initialState.second == null && initialState.third == null
+                        if (deeper) (slideInHorizontally { it / 4 } + fadeIn()) togetherWith (slideOutHorizontally { -it / 4 } + fadeOut())
                         else (slideInHorizontally { -it / 4 } + fadeIn()) togetherWith (slideOutHorizontally { it / 4 } + fadeOut())
                     },
                     label = "mangapassion",
-                ) { (p, d) ->
+                ) { (p, d, g) ->
                     when {
+                        g != null -> SeriesList(series.filter { g in it.genres }, loading) { detail = it; genre = null }
                         d != null -> series.firstOrNull { it.name == d }?.let { s ->
                             SeriesDetail(s, onVolume = { sheet = Release(s, it) }, onStatus = { choice ->
                                 if (choice == null) prefs.edit().remove("status:${s.name}").apply()
                                 else prefs.edit().putString("status:${s.name}", choice.name).apply()
                                 tick++
-                            })
+                            }, onGenre = { genre = it })
                         }
                         p == 0 -> SeriesList(series, loading) { detail = it }
                         p == 1 -> ReleaseList(upcoming, loading, byMonth = true, onOpen = { sheet = it })
@@ -265,7 +273,7 @@ private fun SeriesList(series: List<Series>, loading: Boolean, onOpen: (String) 
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SeriesDetail(series: Series, onVolume: (Volume) -> Unit, onStatus: (Status?) -> Unit) {
+private fun SeriesDetail(series: Series, onVolume: (Volume) -> Unit, onStatus: (Status?) -> Unit, onGenre: (String) -> Unit) {
     val context = LocalContext.current
     val manual = manualStatus(context, series.name)
     LazyVerticalGrid(
@@ -277,10 +285,14 @@ private fun SeriesDetail(series: Series, onVolume: (Volume) -> Unit, onStatus: (
     ) {
         item(span = { GridItemSpan(3) }) {
             Column(verticalArrangement = Arrangement.spacedBy(VellumSpacing.S)) {
-                if (series.edition.publisher.isNotEmpty()) Text(series.edition.publisher, style = VellumTypography.CardTitle)
+                if (series.people.isNotEmpty()) Text("Mitwirkende: ${series.people.joinToString(", ")}", style = VellumTypography.CardTitle)
+                if (series.edition.publisher.isNotEmpty()) Text(series.edition.publisher, style = VellumTypography.Caption)
                 Text(stringResource(R.string.ranobe_volumes_count, series.owned, series.volumes.size), style = VellumTypography.Caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 VellumChip(statusText(series.status))
                 VellumProgressIndicator(series.owned / series.volumes.size.coerceAtLeast(1).toFloat())
+                if (series.genres.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(VellumSpacing.S)) {
+                    series.genres.forEach { g -> AssistChip({ onGenre(g) }, { Text(g) }, shape = VellumShapes.Pill) }
+                }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(VellumSpacing.S)) {
                     listOf(null to "Automatisch", Status.ONGOING to statusText(Status.ONGOING), Status.COMPLETED to statusText(Status.COMPLETED)).forEach { (value, label) ->
                         FilterChip(manual == value, { onStatus(value) }, { Text(label) })
@@ -297,7 +309,7 @@ private fun SeriesDetail(series: Series, onVolume: (Volume) -> Unit, onStatus: (
         }
         gridItems(series.volumes, key = { it.id }) { v ->
             val book = series.book(v)
-            Column(Modifier.animateItem().clip(VellumShapes.Medium).clickable { onVolume(v) }, verticalArrangement = Arrangement.spacedBy(VellumSpacing.Xs)) {
+            Column(Modifier.animateItem().clickable { onVolume(v) }, verticalArrangement = Arrangement.spacedBy(VellumSpacing.Xs), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(VellumShapes.Medium).background(MaterialTheme.colorScheme.secondaryContainer)) {
                     val own = book?.coverImagePath?.takeIf { it.isNotEmpty() }
                     AsyncImage(
@@ -307,7 +319,7 @@ private fun SeriesDetail(series: Series, onVolume: (Volume) -> Unit, onStatus: (
                     if (book != null) VellumCheckBadge(1f, Modifier.align(Alignment.BottomEnd).padding(6.dp).size(28.dp))
                 }
                 Text("Band ${v.label}", style = VellumTypography.Caption, maxLines = 1)
-                if (book == null && v.date > today()) Text(dateText(v.date), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+                if (book == null && v.date > today()) Text(shortDate(v.date, "Termin offen"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
             }
         }
     }

@@ -63,6 +63,9 @@ internal class Series(
     val volumes: List<Volume>,
     val status: Status,
     val description: String,
+    val genres: List<String>,
+    /** Story and art are not told apart yet: the role numbers of the site are not verified. */
+    val people: List<String>,
     val updated: Long,
     /** Volume number -> own book. */
     val own: Map<Int, RecentFileItem>,
@@ -143,6 +146,18 @@ private fun statusFrom(edition: JSONObject): Status {
     }
 }
 
+/** Genres (tag type 1) and people of all sources (original works) of an edition. */
+private fun sourcesOf(edition: JSONObject): Pair<List<String>, List<String>> {
+    val sources = edition.optJSONArray("sources")?.objects().orEmpty()
+    val genres = sources.flatMap { it.optJSONArray("tags")?.objects().orEmpty() }
+        .filter { it.optInt("type", -1) == 1 }.map { it.text("name") }
+    val people = sources.flatMap { it.optJSONArray("contributors")?.objects().orEmpty() }
+        .map { it.optJSONObject("contributor")?.text("name").orEmpty() }
+    return genres.filter(String::isNotBlank).distinct() to people.filter(String::isNotBlank).distinct()
+}
+
+private fun JSONObject.strings(key: String) = optJSONArray(key)?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
+
 // ---------------------------------------------------------------- saved data
 
 private fun cacheFile(context: Context, editionId: Int) = File(File(context.filesDir, "mangapassion").apply { mkdirs() }, "$editionId.json")
@@ -172,6 +187,9 @@ private suspend fun refresh(context: Context, edition: Edition) {
     val record = JSONObject().put("volumes", array).put("at", System.currentTimeMillis())
         .put("status", details?.let { statusFrom(it).name } ?: old?.text("status").orEmpty())
         .put("description", details?.text("description") ?: old?.text("description").orEmpty())
+    val found = details?.let(::sourcesOf)
+    record.put("genres", JSONArray(found?.first ?: old?.strings("genres").orEmpty()))
+        .put("people", JSONArray(found?.second ?: old?.strings("people").orEmpty()))
     val target = cacheFile(context, edition.id)
     val temp = File(target.parentFile, target.name + ".tmp")
     withContext(Dispatchers.IO) {
@@ -215,7 +233,8 @@ internal fun buildSeries(context: Context, library: List<RecentFileItem>): List<
         ?: if (volumes.any { it.date == 0 || it.date > today() }) Status.ONGOING else Status.UNKNOWN
     val own = localVolumes(name, library.filter { it.seriesName?.trim() == name.trim() })
         .filterNot { it.special }.associate { it.number to it.book }
-    Series(name, edition, volumes, status, record?.text("description").orEmpty(), record?.optLong("at") ?: 0L, own)
+    Series(name, edition, volumes, status, record?.text("description").orEmpty(),
+        record?.strings("genres").orEmpty(), record?.strings("people").orEmpty(), record?.optLong("at") ?: 0L, own)
 }.sortedBy { it.edition.title.lowercase() }
 
 /** Refreshes every linked edition older than [maxAge]. Returns the number of failures. */

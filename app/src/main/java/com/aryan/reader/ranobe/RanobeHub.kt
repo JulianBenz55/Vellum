@@ -121,6 +121,9 @@ private fun dateText(value: Int): String {
     return if (days > 0) stringResource(R.string.ranobe_in_days, text, days.toInt()) else if (days == 0L) stringResource(R.string.ranobe_today, text) else text
 }
 
+/** Under a cover there is only room for the date. */
+private fun shortDate(value: Int, open: String) = parse(value)?.format(DateTimeFormatter.ofPattern("dd.MM.yyyy")) ?: open
+
 @Composable
 private fun agoText(time: Long): String {
     if (time == 0L) return stringResource(R.string.ranobe_never_updated)
@@ -325,14 +328,14 @@ private fun SeriesDetail(series: SeriesInfo, onVolume: (VolumeInfo) -> Unit, onG
             }
         }
         gridItems(series.volumes, key = { it.remoteId }) { v ->
-            Column(Modifier.animateItem().clip(VellumShapes.Medium).clickable { onVolume(v) }, verticalArrangement = Arrangement.spacedBy(VellumSpacing.Xs)) {
+            Column(Modifier.animateItem().clickable { onVolume(v) }, verticalArrangement = Arrangement.spacedBy(VellumSpacing.Xs), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(VellumShapes.Medium).background(MaterialTheme.colorScheme.secondaryContainer)) {
                     AsyncImage(cover(v.ownedCover ?: v.remoteCover), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
                         alpha = if (v.owned) 1f else 0.55f)
                     if (v.owned) VellumCheckBadge(1f, Modifier.align(Alignment.BottomEnd).padding(6.dp).size(28.dp))
                 }
                 Text(if (v.special) "SP ${v.number}" else stringResource(R.string.ranobe_volume_n, v.number), style = VellumTypography.Caption, maxLines = 1)
-                if (!v.owned && v.date > today()) Text(dateText(v.date), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+                if (!v.owned && v.date > today()) Text(shortDate(v.date, stringResource(R.string.ranobe_date_tba)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
             }
         }
     }
