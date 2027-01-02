@@ -313,17 +313,6 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
-      # TEMPORÄR: nur die Tests zum Seiten-Tracking (vor dem Merge entfernen)
-      - name: Page tracking tests
-        shell: bash
-        run: |
-          set -euo pipefail
-          # Nur auf dem Runner: veraltete Tests würden das Kompilieren verhindern.
-          find app/src/test -type f \( -name '*.kt' -o -name '*.java' \) ! -name VellumRulesTest.kt ! -name PageReadTrackerTest.kt -delete
-          ./gradlew :app:testOssDebugUnitTest --max-workers=1 --no-daemon --stacktrace -Pandroid.uniquePackageNames=false \
-            -Dorg.gradle.jvmargs="-Xms512m -Xmx3g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8" \
-            -Pkotlin.daemon.jvmargs=-Xmx3g
-
       - name: Upload Play Store bundle
         uses: actions/upload-artifact@v4
         with:
