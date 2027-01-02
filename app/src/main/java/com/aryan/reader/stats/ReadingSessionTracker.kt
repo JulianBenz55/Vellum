@@ -102,7 +102,7 @@ object ReadingSessionTracker {
      * once per book for good, not once per day.
      */
     private val bookTracker = PageReadTracker(
-        ledger = BookPageLedger { key -> epubChapterCounts.takeIf { key == measuredEpubKey } },
+        ledger = BookPageLedger { key -> epubChapterCounts[key] },
         clock = System::currentTimeMillis,
         today = LocalDate::now,
         dwellProvider = { BookPageReadBridge.sink?.minDwellMs() ?: BOOK_DEFAULT_DWELL_MS },
@@ -165,13 +165,14 @@ object ReadingSessionTracker {
 
     /** The EPUB whose measured pages are arriving; from then on no estimate is counted for it. */
     private var measuredEpubKey: String? = null
-    private var epubChapterCounts: List<Int> = emptyList()
+    /** Per book, not just the last one: a page of the previous book may still be committed later. */
+    private val epubChapterCounts = HashMap<String, List<Int>>()
 
     /** Daily statistics keep one small, stable page set per chapter. */
     private val dailyLedger = object : PageReadLedger {
         override fun markRead(bookKey: String, totalPages: Int, first: Int, last: Int, date: java.time.LocalDate): Int {
             val ledger = ReadingStatsStore.pageLedger
-            if (bookKey != measuredEpubKey) return ledger.markRead(bookKey, totalPages, first, last, date)
+            if (bookKey !in epubChapterCounts) return ledger.markRead(bookKey, totalPages, first, last, date)
             return (first..last).sumOf {
                 val page = EpubPage.of(it)
                 ledger.markRead("$bookKey#c${page.chapter}", EpubPage.STRIDE, page.page, page.page, date)
@@ -206,7 +207,7 @@ object ReadingSessionTracker {
             activeBookKey = key
             lastEpubViewportMs = System.currentTimeMillis()
             measuredEpubKey = key
-            epubChapterCounts = chapterPageCounts
+            epubChapterCounts[key] = chapterPageCounts
             val codes = pages.map { it.code }
             val space = chapterPageCounts.size * EpubPage.STRIDE
             pageTracker.onPages(key, space, codes)
