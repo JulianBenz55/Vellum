@@ -212,6 +212,46 @@ object PageRemap {
      * Converts read pages ("p:<n>") from a layout with [oldTotal] pages to one with [newTotal] pages
      * (font size or screen changed). A new page counts as read when its middle lies on an old read page.
      */
+    /**
+     * Adds read pages of a reflowable book. Keys are `c:<chapter>:<page>:<pages in chapter>`. Only a
+     * chapter that is being read again with another page count is converted; all others stay as they
+     * are. Keys of the old form `p:<book page>` (out of [oldTotal]) are assigned to chapters once.
+     */
+    fun mergeChapterPages(
+        stored: Collection<String>,
+        oldTotal: Int?,
+        counts: List<Int>,
+        pages: List<Pair<Int, Int>>,
+    ): Set<String> {
+        val chapters = LinkedHashMap<Int, Pair<Int, MutableSet<Int>>>()
+        fun add(chapter: Int, page: Int, count: Int) {
+            chapters.getOrPut(chapter) { count to mutableSetOf() }.second.add(page)
+        }
+        stored.filter { it.startsWith("c:") }.forEach { key ->
+            val (chapter, page, count) = key.removePrefix("c:").split(':').map { it.toInt() }
+            add(chapter, page, count)
+        }
+        val old = stored.filter { it.startsWith("p:") }
+        if (old.isNotEmpty()) {
+            val total = counts.sum()
+            remap(old, oldTotal ?: total, total).forEach { key ->
+                var page = key.removePrefix("p:").toInt()
+                val chapter = counts.indices.firstOrNull { i -> (page < counts[i]).also { if (!it) page -= counts[i] } }
+                if (chapter != null) add(chapter, page, counts[chapter])
+            }
+        }
+        pages.map { it.first }.distinct().forEach { chapter ->
+            val (oldCount, read) = chapters[chapter] ?: return@forEach
+            val count = counts.getOrNull(chapter) ?: return@forEach
+            if (count != oldCount) {
+                val mapped = remap(read.map { "p:$it" }, oldCount, count).map { it.removePrefix("p:").toInt() }
+                chapters[chapter] = count to mapped.toMutableSet()
+            }
+        }
+        pages.forEach { (chapter, page) -> counts.getOrNull(chapter)?.let { add(chapter, page, it) } }
+        return chapters.flatMap { (chapter, value) -> value.second.map { "c:$chapter:$it:${value.first}" } }.toSet()
+    }
+
     fun remap(oldKeys: Collection<String>, oldTotal: Int, newTotal: Int): Set<String> {
         if (oldTotal <= 0 || newTotal <= 0 || oldTotal == newTotal) return oldKeys.toSet()
         val oldRead = oldKeys.mapNotNull { it.removePrefix("p:").toIntOrNull()?.takeIf { _ -> it.startsWith("p:") } }.toSet()

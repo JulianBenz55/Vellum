@@ -20,6 +20,20 @@ package com.aryan.reader.stats
 import java.time.LocalDate
 
 /**
+ * A page of a reflowable book as chapter plus page inside it: what the bar at the bottom shows. The
+ * page number of the whole book is only an estimate until every chapter is measured, so it must not
+ * be stored.
+ */
+data class EpubPage(val chapter: Int, val page: Int) {
+    val code: Int get() = chapter * STRIDE + page
+
+    companion object {
+        const val STRIDE = 10_000
+        fun of(code: Int) = EpubPage(code / STRIDE, code % STRIDE)
+    }
+}
+
+/**
  * Receives every page the reader has really shown long enough, per book, so it can be stored at once
  * (see RecentFilesRepository). Implemented by the library repository; the stats package only knows
  * this interface.
@@ -36,6 +50,9 @@ interface BookPageSink {
      * must not block.
      */
     fun onPagesRead(bookKey: String, totalUnits: Int, pageKeys: List<String>)
+
+    /** Pages of a reflowable book; [chapterPageCounts] has the current page count of every chapter. */
+    fun onEpubPagesRead(bookKey: String, chapterPageCounts: List<Int>, pages: List<EpubPage>)
 }
 
 object BookPageReadBridge {
@@ -46,10 +63,18 @@ object BookPageReadBridge {
 }
 
 /** Adapts a [PageReadTracker] to the [BookPageSink]; the date is irrelevant here (a page counts once per book). */
-internal class BookPageLedger : PageReadLedger {
+internal class BookPageLedger(
+    /** Chapter page counts for a reflowable book, null for fixed pages (PDF, comics). */
+    private val chapterPageCounts: (bookKey: String) -> List<Int>? = { null },
+) : PageReadLedger {
     override fun markRead(bookKey: String, totalPages: Int, first: Int, last: Int, date: LocalDate): Int {
         val sink = BookPageReadBridge.sink ?: return 0
         if (last < first) return 0
+        val counts = chapterPageCounts(bookKey)
+        if (counts != null) {
+            sink.onEpubPagesRead(bookKey, counts, (first..last).map(EpubPage::of))
+            return last - first + 1
+        }
         val keys = (first..last).map(BookPageReadBridge::pageKey)
         sink.onPagesRead(bookKey, totalPages, keys)
         return keys.size

@@ -88,7 +88,7 @@ object ReadingSessionTracker {
     private var activeBookKey: String? = null
 
     private val pageTracker = PageReadTracker(
-        ledger = ReadingStatsStore.pageLedger,
+        ledger = dailyLedger,
         clock = System::currentTimeMillis,
         today = LocalDate::now,
     ) { date, pages ->
@@ -102,7 +102,7 @@ object ReadingSessionTracker {
      * once per book for good, not once per day.
      */
     private val bookTracker = PageReadTracker(
-        ledger = BookPageLedger(),
+        ledger = BookPageLedger { key -> epubChapterCounts.takeIf { key == measuredEpubKey } },
         clock = System::currentTimeMillis,
         today = LocalDate::now,
         dwellProvider = { BookPageReadBridge.sink?.minDwellMs() ?: BOOK_DEFAULT_DWELL_MS },
@@ -165,6 +165,19 @@ object ReadingSessionTracker {
 
     /** The EPUB whose measured pages are arriving; from then on no estimate is counted for it. */
     private var measuredEpubKey: String? = null
+    private var epubChapterCounts: List<Int> = emptyList()
+
+    /** Daily statistics keep one small, stable page set per chapter. */
+    private val dailyLedger = object : PageReadLedger {
+        override fun markRead(bookKey: String, totalPages: Int, first: Int, last: Int, date: java.time.LocalDate): Int {
+            val ledger = ReadingStatsStore.pageLedger
+            if (bookKey != measuredEpubKey) return ledger.markRead(bookKey, totalPages, first, last, date)
+            return (first..last).sumOf {
+                val page = EpubPage.of(it)
+                ledger.markRead("$bookKey#c${page.chapter}", EpubPage.STRIDE, page.page, page.page, date)
+            }
+        }
+    }
 
     /** Fixed-page readers (PDF, comics, slides): actual 0-based visible document-page range. */
     fun onPdfPages(key: String, firstPage: Int, lastPage: Int, totalPages: Int) {
@@ -183,20 +196,21 @@ object ReadingSessionTracker {
         onPdfPages(key, page, page, totalPages)
 
     /**
-     * Reflowable EPUB: record the paginator's measured visible page range. The same method is
-     * used for paginated and vertical render modes after resolving the visible locator.
+     * Reflowable EPUB: the measured pages on screen, in every render mode. [chapterPageCounts] has
+     * the current page count of every chapter.
      */
-    fun onEpubPages(key: String, firstPage: Int, lastPage: Int, totalPages: Int, totalChars: Int = 0) {
+    fun onEpubPages(key: String, pages: List<EpubPage>, chapterPageCounts: List<Int>) {
         synchronized(lock) {
-            if (tickJob == null) return
+            if (tickJob == null || pages.isEmpty()) return
             touchLocked()
             activeBookKey = key
             lastEpubViewportMs = System.currentTimeMillis()
             measuredEpubKey = key
-            pageTracker.onViewport(key, totalPages, firstPage, lastPage)
-            // Real pages of the reader. When the layout changes (font size), the stored read pages
-            // are converted to the new page count by the repository.
-            bookTracker.onViewport(key, totalPages, firstPage, lastPage)
+            epubChapterCounts = chapterPageCounts
+            val codes = pages.map { it.code }
+            val space = chapterPageCounts.size * EpubPage.STRIDE
+            pageTracker.onPages(key, space, codes)
+            bookTracker.onPages(key, space, codes)
             scheduleDwellCheckLocked()
         }
     }

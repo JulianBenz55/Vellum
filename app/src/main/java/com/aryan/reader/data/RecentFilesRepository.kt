@@ -111,7 +111,13 @@ class RecentFilesRepository(
         readingStatusTracker.onBookChanged(bookId)
     }
 
-    private class PageBatch(val bookKey: String, val totalUnits: Int, val keys: List<String>)
+    private class PageBatch(
+        val bookKey: String,
+        val totalUnits: Int,
+        val keys: List<String>,
+        val chapterPageCounts: List<Int>? = null,
+        val pages: List<Pair<Int, Int>> = emptyList(),
+    )
 
     // Pages arrive on the reader's thread; one consumer stores them in order, so a fast page turn
     // can never overtake the previous batch.
@@ -123,6 +129,12 @@ class RecentFilesRepository(
         override fun onPagesRead(bookKey: String, totalUnits: Int, pageKeys: List<String>) {
             pageBatches.trySend(PageBatch(bookKey, totalUnits, pageKeys))
         }
+
+        override fun onEpubPagesRead(bookKey: String, chapterPageCounts: List<Int>, pages: List<com.aryan.reader.stats.EpubPage>) {
+            pageBatches.trySend(
+                PageBatch(bookKey, chapterPageCounts.sum(), emptyList(), chapterPageCounts, pages.map { it.chapter to it.page })
+            )
+        }
     }
 
     /**
@@ -131,8 +143,13 @@ class RecentFilesRepository(
      */
     private suspend fun recordPagesRead(batch: PageBatch) {
         val book = recentFileDao.getFileByBookId(batch.bookKey) ?: recentFileDao.getFileByUri(batch.bookKey) ?: return
-        readingPositionRecorder.remapIfLayoutChanged(book.bookId, batch.totalUnits)
-        val added = readingPositionRecorder.recordConfirmed(book.bookId, batch.keys, batch.totalUnits.takeIf { it > 0 })
+        val counts = batch.chapterPageCounts
+        val added = if (counts != null) {
+            readingPositionRecorder.recordChapterPages(book.bookId, counts, batch.pages)
+        } else {
+            readingPositionRecorder.remapIfLayoutChanged(book.bookId, batch.totalUnits)
+            readingPositionRecorder.recordConfirmed(book.bookId, batch.keys, batch.totalUnits.takeIf { it > 0 })
+        }
         if (added <= 0) return
         val now = System.currentTimeMillis()
         var progress = recentFileDao.getFileByBookId(book.bookId)?.progressPercentage ?: 0f

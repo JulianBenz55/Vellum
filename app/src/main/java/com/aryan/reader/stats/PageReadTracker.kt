@@ -55,7 +55,7 @@ class PageReadTracker(
     private val dwellProvider: (() -> Long)? = null,
     private val onPagesRead: (date: LocalDate, pages: Int) -> Unit,
 ) {
-    private data class Viewport(val key: String, val total: Int, val first: Int, val last: Int)
+    private data class Viewport(val key: String, val total: Int, val pages: List<Int>)
 
     private var viewport: Viewport? = null
     private var visibleSince = 0L
@@ -67,7 +67,16 @@ class PageReadTracker(
         if (totalPages <= 0) return
         val f = first.coerceIn(0, totalPages - 1)
         val l = last.coerceIn(f, totalPages - 1)
-        val next = Viewport(bookKey, totalPages, f, l)
+        show(Viewport(bookKey, totalPages, (f..l).toList()))
+    }
+
+    /** Like [onViewport] for pages that are not numbered in one row (see [EpubPage]). */
+    fun onPages(bookKey: String, totalPages: Int, pages: List<Int>) {
+        if (totalPages <= 0 || pages.isEmpty()) return
+        show(Viewport(bookKey, totalPages, pages))
+    }
+
+    private fun show(next: Viewport) {
         if (next == viewport) return
         if (running) commit()
         viewport = next
@@ -112,7 +121,7 @@ class PageReadTracker(
         if (now - visibleSince < dwellMs()) return
         counted = true
         val date = today()
-        val fresh = ledger.markRead(vp.key, vp.total, vp.first, vp.last, date)
+        val fresh = vp.pages.sumOf { ledger.markRead(vp.key, vp.total, it, it, date) }
         if (fresh > 0) onPagesRead(date, fresh)
     }
 

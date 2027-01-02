@@ -251,6 +251,36 @@ class ReadingPositionRecorder(
     suspend fun recordConfirmed(bookId: String, positionKeys: List<String>, totalUnits: Int?, now: Long = System.currentTimeMillis()): Int =
         persist(bookId, positionKeys, totalUnits, now)
 
+    /** Stores read pages of a reflowable book by chapter. Returns how many were added. */
+    suspend fun recordChapterPages(bookId: String, counts: List<Int>, pages: List<Pair<Int, Int>>, now: Long = System.currentTimeMillis()): Int =
+        try {
+            database.withTransaction {
+                if (recentFileDao.getFileByBookId(bookId) == null) return@withTransaction 0
+                val previous = readDao.getStats(bookId)
+                val stored = readDao.getPositionKeys(bookId).toSet()
+                val merged = PageRemap.mergeChapterPages(stored, previous?.totalUnits, counts, pages)
+                val sessionId = trackingDao.getLatestSession(bookId)?.takeIf { it.finishedAt == null }?.id
+                if (!merged.containsAll(stored)) readDao.deletePositions(bookId)
+                val present = readDao.getPositionKeys(bookId).toSet()
+                (merged - present).forEach { readDao.insertPosition(ReadPositionEntity(bookId, it, now, sessionId)) }
+                readDao.upsertStats(
+                    BookReadStatsEntity(
+                        bookId = bookId,
+                        totalUnits = counts.sum(),
+                        readUnits = merged.size,
+                        lastPositionKey = pages.lastOrNull()?.let { "c:${it.first}:${it.second}" },
+                        lastUpdatedAt = now
+                    )
+                )
+                (merged.size - stored.size).coerceAtLeast(0)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.w(e, "Recording read pages failed")
+            0
+        }
+
     /** If the page count of the book changed, converts the stored read pages to the new layout. */
     suspend fun remapIfLayoutChanged(bookId: String, newTotal: Int, now: Long = System.currentTimeMillis()) {
         if (newTotal <= 0) return

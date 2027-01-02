@@ -2963,16 +2963,15 @@ fun EpubReaderHost(
                     val actualTotal = bookPaginator.totalPageCount
                     val firstActualPage = actualPages.minOrNull()
                     val lastActualPage = actualPages.maxOrNull()
+                    val counts = List(chapters.size) { bookPaginator.chapterPageCounts[it] ?: 1 }
                     if (firstActualPage != null && lastActualPage != null &&
                         actualTotal > 0 && firstActualPage in 0 until actualTotal &&
                         lastActualPage in 0 until actualTotal
                     ) {
                         com.aryan.reader.stats.ReadingSessionTracker.onEpubPages(
                             key = readerCacheBookId,
-                            firstPage = firstActualPage,
-                            lastPage = lastActualPage,
-                            totalPages = actualTotal,
-                            totalChars = totalChars,
+                            pages = bookPaginator.epubPages((firstActualPage..lastActualPage).toList()),
+                            chapterPageCounts = counts,
                         )
                         reportedMeasuredPage = true
                         val chapter = currentChapterIndex
@@ -3045,10 +3044,8 @@ fun EpubReaderHost(
 
         com.aryan.reader.stats.ReadingSessionTracker.onEpubPages(
             key = readerCacheBookId,
-            firstPage = visiblePages.first(),
-            lastPage = visiblePages.last(),
-            totalPages = bookPaginator.totalPageCount,
-            totalChars = statsTotalChars,
+            pages = bookPaginator.epubPages(visiblePages),
+            chapterPageCounts = List(chapters.size) { bookPaginator.chapterPageCounts[it] ?: 1 },
         )
     }
 
@@ -7222,4 +7219,11 @@ fun EpubReaderHost(
 @Composable
 internal fun BoxScope.ReaderChunk(content: @Composable BoxScope.() -> Unit) {
     content()
+}
+
+/** Book page numbers as chapter plus page in the chapter, like the bar at the bottom. */
+private fun BookPaginator.epubPages(bookPages: List<Int>) = bookPages.mapNotNull { bookPage ->
+    val chapter = findChapterIndexForPage(bookPage) ?: return@mapNotNull null
+    val page = bookPage - (chapterStartPageIndices[chapter] ?: return@mapNotNull null)
+    if (page in 0 until (chapterPageCounts[chapter] ?: 0)) com.aryan.reader.stats.EpubPage(chapter, page) else null
 }

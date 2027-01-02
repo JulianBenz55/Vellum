@@ -162,4 +162,31 @@ class VellumRulesTest {
         val known = SeriesPlaylistRules.stats(volumes, setOf("b1", "b2"), 15, false)
         org.junit.Assert.assertEquals(2 to "15", SeriesPlaylistRules.headerNumbers(known, true))
     }
+
+    @Test
+    fun chapterPagesStayPutWhenEarlierChaptersAreMeasured() {
+        val first = PageRemap.mergeChapterPages(emptyList(), null, listOf(10, 46), listOf(1 to 3))
+        val second = PageRemap.mergeChapterPages(first, 56, listOf(17, 46), listOf(1 to 4))
+        assertEquals(setOf("c:1:3:46", "c:1:4:46"), second)
+    }
+
+    @Test
+    fun chapterPagesCrossChaptersAndCountOnce() {
+        val first = PageRemap.mergeChapterPages(emptyList(), null, listOf(5, 5), listOf(0 to 4, 1 to 0))
+        val again = PageRemap.mergeChapterPages(first, 10, listOf(5, 5), listOf(1 to 0))
+        assertEquals(setOf("c:0:4:5", "c:1:0:5"), again)
+    }
+
+    @Test
+    fun onlyTheChapterWithANewPageCountIsConverted() {
+        val stored = setOf("c:0:0:4", "c:1:0:2")
+        val merged = PageRemap.mergeChapterPages(stored, 6, listOf(9, 4), listOf(1 to 3))
+        assertEquals(setOf("c:0:0:4", "c:1:0:4", "c:1:1:4", "c:1:3:4"), merged)
+    }
+
+    @Test
+    fun oldBookPageKeysMoveIntoTheirChapters() {
+        val merged = PageRemap.mergeChapterPages(setOf("p:1", "p:5"), 8, listOf(4, 4), listOf(1 to 2))
+        assertEquals(setOf("c:0:1:4", "c:1:1:4", "c:1:2:4"), merged)
+    }
 }
