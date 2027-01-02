@@ -163,6 +163,9 @@ object ReadingSessionTracker {
         }
     }
 
+    /** The EPUB whose measured pages are arriving; from then on no estimate is counted for it. */
+    private var measuredEpubKey: String? = null
+
     /** Fixed-page readers (PDF, comics, slides): actual 0-based visible document-page range. */
     fun onPdfPages(key: String, firstPage: Int, lastPage: Int, totalPages: Int) {
         synchronized(lock) {
@@ -189,6 +192,7 @@ object ReadingSessionTracker {
             touchLocked()
             activeBookKey = key
             lastEpubViewportMs = System.currentTimeMillis()
+            measuredEpubKey = key
             pageTracker.onViewport(key, totalPages, firstPage, lastPage)
             // Real pages of the reader. When the layout changes (font size), the stored read pages
             // are converted to the new page count by the repository.
@@ -208,10 +212,11 @@ object ReadingSessionTracker {
             touchLocked()
             activeBookKey = key
             lastEpubViewportMs = System.currentTimeMillis()
+            if (measuredEpubKey == key) return
+            // Estimates only feed the daily statistics, never the book's own page numbers.
             val pages = PageReadTracker.virtualPageCount(totalChars)
             val range = PageReadTracker.virtualRange(startFraction, endFraction, pages)
             pageTracker.onViewport(key, pages, range.first, range.last)
-            bookTracker.onViewport(key, pages, range.first, range.last)
             scheduleDwellCheckLocked()
         }
     }
@@ -226,12 +231,11 @@ object ReadingSessionTracker {
             if (tickJob == null) return
             touchLocked()
             activeBookKey = key
-            if (System.currentTimeMillis() - lastEpubViewportMs < VIEWPORT_PRIORITY_MS) return
+            if (measuredEpubKey == key || System.currentTimeMillis() - lastEpubViewportMs < VIEWPORT_PRIORITY_MS) return
             val pages = PageReadTracker.virtualPageCount(totalChars)
             val fraction = progressPercent.coerceIn(0f, 100f) / 100.0
             val range = PageReadTracker.virtualRange(fraction, fraction, pages)
             pageTracker.onViewport(key, pages, range.first, range.last)
-            bookTracker.onViewport(key, pages, range.first, range.last)
             scheduleDwellCheckLocked()
         }
     }

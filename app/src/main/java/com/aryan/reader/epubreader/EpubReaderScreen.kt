@@ -2889,6 +2889,8 @@ fun EpubReaderHost(
     // Sampling avoids a JavaScript round-trip for every pixel of WebView scrolling.
     // PageReadTracker still applies its dwell threshold, so a page only counts after
     // it has remained visible long enough.
+    // Chapter index to "4/46" (or "4-5/46") of the measured pages on screen in scroll mode.
+    var measuredScrollPages by remember { mutableStateOf<Pair<Int, String>?>(null) }
     LaunchedEffect(
         currentRenderMode,
         isNativeVerticalMode,
@@ -2973,6 +2975,14 @@ fun EpubReaderHost(
                             totalChars = totalChars,
                         )
                         reportedMeasuredPage = true
+                        val chapter = currentChapterIndex
+                        val start = bookPaginator.chapterStartPageIndices[chapter]
+                        val count = bookPaginator.chapterPageCounts[chapter]
+                        if (start != null && count != null) {
+                            val from = (firstActualPage - start + 1).coerceIn(1, count)
+                            val to = (lastActualPage - start + 1).coerceIn(from, count)
+                            measuredScrollPages = chapter to (if (from == to) "$from/$count" else "$from-$to/$count")
+                        }
                     }
                 }
             }
@@ -5618,6 +5628,7 @@ fun EpubReaderHost(
                                 isNativeVerticalMode && nativeVerticalDisplayPageInfo != null ->
                                     " (${nativeVerticalDisplayPageInfo.currentPage}/${nativeVerticalDisplayPageInfo.totalPages})"
                                 currentScrollHeightValue <= 0 || isChapterParsing -> ""
+                                measuredScrollPages?.first == currentChapterIndex -> " (${measuredScrollPages?.second})"
                                 else -> " ($currentPageInChapter/$totalPagesInCurrentChapter)"
                             }
 
