@@ -25,6 +25,9 @@ internal object NovelProgress {
     /** [lastIndex] ist die Position des zuletzt geladenen Kapitels in der aktuellen Liste. */
     class Next(val lastIndex: Int, val selection: Set<Int>)
 
+    /** [open]: Kapitel nach dem zuletzt geladenen. [added]: davon seit dem letzten Download erschienen. */
+    class Status(val open: Int, val added: Int)
+
     private fun prefs(context: Context) = context.getSharedPreferences("novel_progress", Context.MODE_PRIVATE)
 
     // Gleiche Novel trotz /de/, m. oder anderer Schreibweise der Adresse.
@@ -45,11 +48,12 @@ internal object NovelProgress {
             .put("title", chapter.title)
             .put("position", last)
             .put("count", count)
+            .put("total", chapters.size)
         prefs(context).edit().putString(novelKey(url), record.toString()).apply()
     }
 
-    /** Null, wenn von dieser Novel noch nichts geladen wurde. */
-    fun next(context: Context, url: String, chapters: List<NovelChapterLink>): Next? {
+    /** Position des zuletzt geladenen Kapitels und der zugehörige Stand. */
+    private fun locate(context: Context, url: String, chapters: List<NovelChapterLink>): Pair<Int, JSONObject>? {
         val urls = chapters.map { it.url }
         val titles = chapters.map { it.title }
         fun find(record: JSONObject, guess: Boolean): Int? = NativeFetch.lastLoaded(
@@ -71,10 +75,23 @@ internal object NovelProgress {
                 break
             }
         }
-        val found = last ?: return null
-        val count = record?.let { it.optInt("count", it.optInt("size", 50)) } ?: 50
+        return Pair(last ?: return null, record ?: return null)
+    }
+
+    /** Null, wenn von dieser Novel noch nichts geladen wurde. */
+    fun next(context: Context, url: String, chapters: List<NovelChapterLink>): Next? {
+        val (found, record) = locate(context, url, chapters) ?: return null
+        val count = record.optInt("count", record.optInt("size", 50))
         val end = (found + 1 + count).coerceAtMost(chapters.size)
         return Next(found, (found + 1 until end).toSet())
+    }
+
+    fun status(context: Context, url: String, chapters: List<NovelChapterLink>): Status? {
+        val (found, record) = locate(context, url, chapters) ?: return null
+        val open = chapters.size - found - 1
+        // Ältere Stände kennen die damalige Gesamtzahl nicht.
+        val added = (chapters.size - record.optInt("total", chapters.size)).coerceIn(0, open)
+        return Status(open, added)
     }
 
     /** Stände der früheren Version: nur die letzten Adressteile der geladenen Kapitel. */

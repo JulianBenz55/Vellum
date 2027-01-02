@@ -7,4 +7,13 @@
     <string name="ranobe_shift_value">Shift: %1$d</string>
     <string name="novel_progress_next">Loaded up to chapter %1$d · next %2$d selected</string>
     <string name="novel_progress_complete">Loaded up to chapter %1$d · no new chapters</string>
+    <plurals name="novel_new_chapters">
+        <item quantity="one">%1$d new chapter</item>
+        <item quantity="other">%1$d new chapters</item>
+    </plurals>
+    <plurals name="novel_open_chapters">
+        <item quantity="one">%1$d not loaded</item>
+        <item quantity="other">%1$d not loaded</item>
+    </plurals>
+    <string name="novel_all_loaded">All chapters loaded</string>
 </resources>

@@ -168,6 +168,7 @@ internal fun NovelImportDialog(
                     if (it.selection.isEmpty()) context.getString(R.string.novel_progress_complete, it.lastIndex + 1)
                     else context.getString(R.string.novel_progress_next, it.lastIndex + 1, it.selection.size)
                 }
+                NovelUpdates.save(context, url, NovelProgress.status(context, url, parsed.chapters))
                 phase = NovelPhase.PREVIEW
                 // The list is already on screen; refine a guessed title/author in the background.
                 if (parsed.weakTitle || parsed.weakAuthor) {
@@ -233,6 +234,7 @@ internal fun NovelImportDialog(
                     error = context.getString(R.string.novel_error_none_downloaded)
                 } else {
                     NovelProgress.record(context, sourceUrl, current.chapters, picked)
+                    NovelUpdates.save(context, sourceUrl, NovelProgress.status(context, sourceUrl, current.chapters))
                     onImported(book.file)
                     if (book.failures > 0) {
                         Toast.makeText(

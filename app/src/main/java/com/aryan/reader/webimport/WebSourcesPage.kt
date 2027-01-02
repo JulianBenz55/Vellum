@@ -368,6 +368,7 @@ internal fun SourceCard(
     onEdit: () -> Unit,
     onNumber: () -> Unit,
     onDelete: () -> Unit,
+    badge: String? = null,
 ) {
     val preview = rememberSitePreview(source.url)
     val context = LocalContext.current
@@ -432,6 +433,16 @@ internal fun SourceCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                badge?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = scheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             Box {
                 IconButton(onClick = { menu = true }) {

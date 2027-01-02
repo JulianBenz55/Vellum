@@ -24,6 +24,9 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.res.pluralStringResource
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -113,6 +116,18 @@ internal fun NovelAddressPage(
         if (pending != null && pending == input) {
             pending = null
             onFetch()
+        }
+    }
+    // Prüft nacheinander die gespeicherten Serien; ein eigener Abruf bricht die Prüfung ab.
+    var checked by remember { mutableIntStateOf(0) }
+    LaunchedEffect(busy) {
+        if (busy) return@LaunchedEffect
+        val renderer: PageRenderer = { target, readySelector -> WebViewRenderer.render(context, target, readySelector) }
+        for (source in series.sortedByDescending { it.pinned }) {
+            if (NovelUpdates.check(context, source.url, renderer)) {
+                checked++
+                delay(1500)
+            }
         }
     }
     fun persist() = WebSourcesStore.save(context, series.toList(), WebSourcesStore.NOVELS)
@@ -232,8 +247,19 @@ internal fun NovelAddressPage(
             }
         }
         items(series.sortedByDescending { it.pinned }, key = { "novel:" + it.url }) { source ->
+            // Liest "checked", damit die Karte nach einer Prüfung neu gezeichnet wird.
+            val status = remember(source.url, checked) { NovelUpdates.status(context, source.url) }
+            val badge = status?.let {
+                val open = pluralStringResource(R.plurals.novel_open_chapters, it.open, it.open)
+                when {
+                    it.added > 0 -> pluralStringResource(R.plurals.novel_new_chapters, it.added, it.added) + " · " + open
+                    it.open > 0 -> open
+                    else -> stringResource(R.string.novel_all_loaded)
+                }
+            }
             Box(Modifier.animateItem()) {
                 SourceCard(
+                    badge = badge,
                     source = source,
                     nextNumber = null,
                     onOpen = { if (!busy) open(source) },

@@ -7,4 +7,13 @@
     <string name="ranobe_shift_value">Verschiebung: %1$d</string>
     <string name="novel_progress_next">Bis Kapitel %1$d geladen · die nächsten %2$d sind ausgewählt</string>
     <string name="novel_progress_complete">Bis Kapitel %1$d geladen · keine neuen Kapitel</string>
+    <plurals name="novel_new_chapters">
+        <item quantity="one">%1$d neues Kapitel</item>
+        <item quantity="other">%1$d neue Kapitel</item>
+    </plurals>
+    <plurals name="novel_open_chapters">
+        <item quantity="one">%1$d offen</item>
+        <item quantity="other">%1$d offen</item>
+    </plurals>
+    <string name="novel_all_loaded">Alle Kapitel geladen</string>
 </resources>
