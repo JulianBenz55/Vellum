@@ -260,10 +260,6 @@ jobs:
 
           chmod +x ./gradlew
 
-          ./gradlew :app:testOssDebugUnitTest --tests '*VellumRulesTest' --tests '*PageReadTrackerTest' --max-workers=1 --no-daemon \
-            -Dorg.gradle.jvmargs="-Xms512m -Xmx3g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8" \
-            -Pkotlin.daemon.jvmargs=-Xmx3g
-
           ./gradlew \
             :app:assembleOssReleaseOffline \
             :app:bundleOssReleaseOffline \
@@ -277,6 +273,10 @@ jobs:
             -Dorg.gradle.internal.http.retryMaxAttempts=8 \
             -Dorg.gradle.internal.http.connectionTimeout=60000 \
             -Dorg.gradle.internal.http.socketTimeout=120000
+
+          ./gradlew :app:testOssDebugUnitTest --tests '*VellumRulesTest' --tests '*PageReadTrackerTest' --max-workers=1 --no-daemon --stacktrace -Pandroid.uniquePackageNames=false \
+            -Dorg.gradle.jvmargs="-Xms512m -Xmx3g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8" \
+            -Pkotlin.daemon.jvmargs=-Xmx3g
 
       # 9. Genau eine APK einsammeln
       - name: Collect single APK
