@@ -195,13 +195,14 @@ internal object NovelImporter {
             val fetch = withTransientRetry(fetcher)
             var rendered = false
 
-            suspend fun render(target: String): FetchedPage {
+            suspend fun render(target: String, patient: Boolean = false): FetchedPage {
                 NovelUrlGuard.assertAllowed(target)
                 rendered = true
                 // webnovel.com: wait for the list itself, not only for a quiet page.
                 val isCatalog = target.contains("webnovel.com") &&
                     target.substringBefore('?').trimEnd('/').endsWith("/catalog")
-                return renderer!!(target, if (isCatalog) WebViewRenderer.CATALOG_READY_SELECTOR else null)
+                val selector = if (patient) WebViewRenderer.CATALOG_PATIENT_SELECTOR else WebViewRenderer.CATALOG_READY_SELECTOR
+                return renderer!!(target, if (isCatalog) selector else null)
             }
 
             var page: FetchedPage? = null
@@ -212,9 +213,15 @@ internal object NovelImporter {
             val direct = if (preloaded == null && renderer != null) catalogFallbackUrl(url) else null
             if (direct != null) {
                 try {
-                    val candidate = render(direct)
+                    var candidate = render(direct)
                     NovelUrlGuard.assertAllowed(candidate.finalUrl)
                     toc = NovelTocParser.parseChapterList(candidate.html, candidate.finalUrl)
+                    // No list after the short wait (happens right after an app update): wait longer once.
+                    if (toc == null) {
+                        candidate = render(direct, patient = true)
+                        NovelUrlGuard.assertAllowed(candidate.finalUrl)
+                        toc = NovelTocParser.parseChapterList(candidate.html, candidate.finalUrl)
+                    }
                     page = candidate
                 } catch (e: CancellationException) {
                     throw e

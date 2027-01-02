@@ -86,6 +86,9 @@ internal object WebViewRenderer {
     /** The chapter list of webnovel.com. It is drawn late, above all right after an app update. */
     const val CATALOG_READY_SELECTOR = ".volume-item"
 
+    /** The same list for the second try: only then is it worth waiting long. */
+    const val CATALOG_PATIENT_SELECTOR = "div.volume-item"
+
     /** Quiet polls (about 6 s) before giving up on a chapter list that has not appeared. */
     private const val CATALOG_STABLE_POLLS = 40
 
@@ -297,7 +300,7 @@ internal object WebViewRenderer {
                         p.ready && stablePolls >= READY_STABLE_POLLS_NO_LOAD_EVENT -> true
                         // No selector hit (unknown site): wait for load + a quiet DOM, like before.
                         pageLoaded && stablePolls >=
-                            (if (readySelector == CATALOG_READY_SELECTOR) CATALOG_STABLE_POLLS else STABLE_POLLS) -> true
+                            (if (readySelector == CATALOG_PATIENT_SELECTOR) CATALOG_STABLE_POLLS else STABLE_POLLS) -> true
                         else -> false
                     }
                     if (done) break
