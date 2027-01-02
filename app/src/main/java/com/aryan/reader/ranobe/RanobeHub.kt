@@ -113,6 +113,9 @@ internal fun RanobeHubPage(library: List<RecentFileItem>, onRead: (RecentFileIte
 
 private fun parse(value: Int): LocalDate? = runCatching { LocalDate.parse(value.toString(), DateTimeFormatter.BASIC_ISO_DATE) }.getOrNull()
 
+/** Kurzform für das Bandraster: nur das Datum, "tba" solange es keinen Termin gibt. */
+private fun gridDateText(value: Int): String = parse(value)?.format(DateTimeFormatter.ofPattern("dd.MM.yyyy")) ?: "tba"
+
 @Composable
 private fun dateText(value: Int): String {
     val date = parse(value) ?: return stringResource(R.string.ranobe_date_open, value / 10000)
@@ -325,14 +328,14 @@ private fun SeriesDetail(series: SeriesInfo, onVolume: (VolumeInfo) -> Unit, onG
             }
         }
         gridItems(series.volumes, key = { it.remoteId }) { v ->
-            Column(Modifier.animateItem().clip(VellumShapes.Medium).clickable { onVolume(v) }, verticalArrangement = Arrangement.spacedBy(VellumSpacing.Xs)) {
+            Column(Modifier.animateItem().clickable { onVolume(v) }, verticalArrangement = Arrangement.spacedBy(VellumSpacing.Xs)) {
                 Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(VellumShapes.Medium).background(MaterialTheme.colorScheme.secondaryContainer)) {
                     AsyncImage(cover(v.ownedCover ?: v.remoteCover), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
                         alpha = if (v.owned) 1f else 0.55f)
                     if (v.owned) VellumCheckBadge(1f, Modifier.align(Alignment.BottomEnd).padding(6.dp).size(28.dp))
                 }
                 Text(if (v.special) "SP ${v.number}" else stringResource(R.string.ranobe_volume_n, v.number), style = VellumTypography.Caption, maxLines = 1)
-                if (!v.owned && v.date > today()) Text(dateText(v.date), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+                if (!v.owned && (v.date < 0 || v.date > today())) Text(gridDateText(v.date), Modifier.fillMaxWidth(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
     }

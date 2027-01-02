@@ -84,6 +84,9 @@ internal fun MangaPassionDrawerEntry(selected: Boolean, onClick: () -> Unit) {
 
 private fun parse(value: Int): LocalDate? = runCatching { LocalDate.parse(value.toString(), DateTimeFormatter.BASIC_ISO_DATE) }.getOrNull()
 
+/** Kurzform für das Bandraster: nur das Datum, "tba" solange es keinen Termin gibt. */
+private fun gridDateText(value: Int): String = parse(value)?.format(DateTimeFormatter.ofPattern("dd.MM.yyyy")) ?: "tba"
+
 @Composable
 private fun dateText(value: Int): String {
     val date = parse(value) ?: return "Termin offen"
@@ -297,7 +300,7 @@ private fun SeriesDetail(series: Series, onVolume: (Volume) -> Unit, onStatus: (
         }
         gridItems(series.volumes, key = { it.id }) { v ->
             val book = series.book(v)
-            Column(Modifier.animateItem().clip(VellumShapes.Medium).clickable { onVolume(v) }, verticalArrangement = Arrangement.spacedBy(VellumSpacing.Xs)) {
+            Column(Modifier.animateItem().clickable { onVolume(v) }, verticalArrangement = Arrangement.spacedBy(VellumSpacing.Xs)) {
                 Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(VellumShapes.Medium).background(MaterialTheme.colorScheme.secondaryContainer)) {
                     val own = book?.coverImagePath?.takeIf { it.isNotEmpty() }
                     AsyncImage(
@@ -307,7 +310,7 @@ private fun SeriesDetail(series: Series, onVolume: (Volume) -> Unit, onStatus: (
                     if (book != null) VellumCheckBadge(1f, Modifier.align(Alignment.BottomEnd).padding(6.dp).size(28.dp))
                 }
                 Text("Band ${v.label}", style = VellumTypography.Caption, maxLines = 1)
-                if (book == null && v.date > today()) Text(dateText(v.date), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+                if (book == null && (v.date == 0 || v.date > today())) Text(gridDateText(v.date), Modifier.fillMaxWidth(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
     }

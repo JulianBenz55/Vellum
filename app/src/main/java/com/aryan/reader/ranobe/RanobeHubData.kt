@@ -189,7 +189,7 @@ internal fun buildHub(context: Context): Hub {
             VolumeInfo(
                 v.number, v.id, v.title, ownedCovers[key]?.ifEmpty { null },
                 book?.optString("cover")?.ifEmpty { null }?.let { "https://images.ranobedb.org/$it" },
-                owned, book?.optJSONObject("dates")?.optInt(lang, 0) ?: 0, v.special,
+                owned, book?.optJSONObject("dates")?.optInt(lang, -1) ?: 0, v.special,
             )
         }
         fun strings(key: String) = series.getJSONArray(key).let { a -> (0 until a.length()).map { a.getString(it) } }
