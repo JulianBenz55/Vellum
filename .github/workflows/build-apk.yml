@@ -260,7 +260,9 @@ jobs:
 
           chmod +x ./gradlew
 
-          ./gradlew :app:testOssDebugUnitTest --tests '*VellumRulesTest' --tests '*PageReadTrackerTest' --max-workers=1 --no-daemon
+          ./gradlew :app:testOssDebugUnitTest --tests '*VellumRulesTest' --tests '*PageReadTrackerTest' --max-workers=1 --no-daemon \
+            -Dorg.gradle.jvmargs="-Xms512m -Xmx3g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8" \
+            -Pkotlin.daemon.jvmargs=-Xmx3g
 
           ./gradlew \
             :app:assembleOssReleaseOffline \
