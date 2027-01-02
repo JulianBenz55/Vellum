@@ -44,13 +44,13 @@ class PageReadTrackerTest {
         init { tracker.resume() }
         fun view(page: Int, last: Int = page, total: Int = 100, key: String = "book") =
             tracker.onViewport(key, total, page, last)
-        fun wait(ms: Long) { now += ms }
+        fun advance(ms: Long) { now += ms }
     }
 
     @Test
     fun `a page that stays long enough counts once it is left`() {
         val h = Harness()
-        h.view(0); h.wait(5_000)
+        h.view(0); h.advance(5_000)
         h.view(1)
         assertEquals(1, h.pages)
     }
@@ -58,7 +58,7 @@ class PageReadTrackerTest {
     @Test
     fun `flipping through pages quickly counts nothing`() {
         val h = Harness()
-        for (p in 0..20) { h.view(p); h.wait(600) }
+        for (p in 0..20) { h.view(p); h.advance(600) }
         h.tracker.pause()
         assertEquals(0, h.pages)
     }
@@ -66,8 +66,8 @@ class PageReadTrackerTest {
     @Test
     fun `a jump far ahead is not counted as pages in between`() {
         val h = Harness()
-        h.view(0); h.wait(5_000)
-        h.view(80); h.wait(5_000)
+        h.view(0); h.advance(5_000)
+        h.view(80); h.advance(5_000)
         h.view(81)
         // page 0 and page 80 were actually looked at; 1..79 were jumped over.
         assertEquals(2, h.pages)
@@ -76,10 +76,10 @@ class PageReadTrackerTest {
     @Test
     fun `turning back to a page the same day does not count it twice`() {
         val h = Harness()
-        h.view(3); h.wait(5_000)
-        h.view(4); h.wait(5_000)
-        h.view(3); h.wait(5_000)
-        h.view(4); h.wait(5_000)
+        h.view(3); h.advance(5_000)
+        h.view(4); h.advance(5_000)
+        h.view(3); h.advance(5_000)
+        h.view(4); h.advance(5_000)
         h.tracker.pause()
         assertEquals(2, h.pages)
     }
@@ -87,16 +87,16 @@ class PageReadTrackerTest {
     @Test
     fun `the same page counts again on the next day`() {
         val h = Harness()
-        h.view(3); h.wait(5_000); h.tracker.pause()
+        h.view(3); h.advance(5_000); h.tracker.pause()
         h.date = h.date.plusDays(1)
-        h.tracker.resume(); h.view(3); h.wait(5_000); h.tracker.pause()
+        h.tracker.resume(); h.view(3); h.advance(5_000); h.tracker.pause()
         assertEquals(2, h.pages)
     }
 
     @Test
     fun `a spread counts both of its pages`() {
         val h = Harness()
-        h.view(10, last = 11); h.wait(5_000)
+        h.view(10, last = 11); h.advance(5_000)
         h.view(12, last = 13)
         assertEquals(2, h.pages)
     }
@@ -104,20 +104,20 @@ class PageReadTrackerTest {
     @Test
     fun `checkpoint counts a page without waiting for a page turn`() {
         val h = Harness()
-        h.view(7); h.wait(4_000)
+        h.view(7); h.advance(4_000)
         h.tracker.checkpoint()
         assertEquals(1, h.pages)
-        h.wait(60_000); h.tracker.checkpoint(); h.view(8)
+        h.advance(60_000); h.tracker.checkpoint(); h.view(8)
         assertEquals(1, h.pages)
     }
 
     @Test
     fun `time with the reader in the background does not count towards the page`() {
         val h = Harness()
-        h.view(5); h.wait(1_000)
+        h.view(5); h.advance(1_000)
         h.tracker.pause()
-        h.wait(60_000)
-        h.tracker.resume(); h.wait(1_000)
+        h.advance(60_000)
+        h.tracker.resume(); h.advance(1_000)
         h.tracker.pause()
         assertEquals(0, h.pages)
     }
